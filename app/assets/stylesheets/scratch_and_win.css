@@ -1,0 +1,233 @@
+.reward-shell {
+  --reward-accent: var(--primary-dark, #4f46e5);
+  --reward-ink: #0f172a;
+  --reward-muted: #64748b;
+  --reward-border: #e2e8f0;
+  --reward-surface: #fff;
+  --reward-subtle: #f8fafc;
+  min-width: 0;
+  padding: clamp(.5rem, 2vw, 1.5rem) clamp(.5rem, calc(4vw - 1.25rem), 1.5rem);
+}
+.reward-page-heading,
+.reward-panel-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .75rem 1.25rem;
+}
+.reward-page-heading { margin-bottom: 1.25rem; }
+.reward-page-heading p { max-width: 65ch; }
+.reward-panel-heading { padding: 1rem clamp(1rem, 2.2vw, 1.5rem); border-bottom: 1px solid var(--reward-border); }
+.reward-panel-heading h2, .reward-panel-heading h3 { color: var(--reward-ink); margin: 0; }
+.reward-panel {
+  min-width: 0;
+  border-radius: 1rem;
+  background: var(--reward-surface);
+  box-shadow: 0 .125rem .25rem rgb(15 23 42 / 8%);
+}
+.reward-panel-body { padding: clamp(1rem, 2.2vw, 1.5rem); }
+.reward-flow > * + * { margin-top: 1rem; }
+.reward-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+  padding: .35rem;
+  margin-bottom: 1.25rem;
+  background: var(--reward-surface);
+  border: 1px solid var(--reward-border);
+  border-radius: .875rem;
+}
+.reward-nav-link {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  padding: .6rem .85rem;
+  border-radius: .6rem;
+  color: var(--reward-muted);
+  text-decoration: none;
+  font-size: .875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.reward-nav-link:hover { color: var(--reward-accent); background: var(--reward-subtle); }
+.reward-nav-link[aria-current] { color: var(--reward-accent); background: #eef2ff; }
+.reward-shell :focus-visible { outline: 2px solid var(--reward-accent); outline-offset: 2px; }
+.reward-empty { padding: clamp(1.25rem, 5vw, 3.25rem) 1rem; text-align: center; }
+.reward-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 2.65rem;
+  height: 2.65rem;
+  margin: 0 auto .75rem;
+  background: #eef2ff;
+  color: var(--reward-accent);
+  border-radius: .65rem;
+  font-size: 1.15rem;
+}
+.reward-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.reward-shell .form-label { font-size: .875rem; font-weight: 600; margin-bottom: .35rem; }
+.reward-shell .form-control, .reward-shell .form-select { border-radius: .6rem; min-width: 0; }
+.reward-shell .form-control[type="date"], .reward-shell .form-control[type="time"] { max-width: 100%; }
+.reward-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  justify-content: flex-end;
+  align-items: end;
+}
+.reward-table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+  border-radius: 0 0 1rem 1rem;
+}
+.reward-panel > .reward-table-wrap:first-child { border-start-start-radius: 1rem; border-start-end-radius: 1rem; }
+.reward-table-wrap > .table { margin-bottom: 0; }
+.reward-table-wrap > .table :is(th, td) { padding: .82rem 1.05rem; vertical-align: middle; }
+.reward-table-wrap > .table tbody th { color: var(--reward-ink); font-size: .9rem; }
+.reward-wide-table { min-width: 52rem; }
+.reward-table-wrap td.text-end { font-variant-numeric: tabular-nums; }
+.reward-pagination { border-top: 1px solid var(--reward-border); padding: .8rem 1rem; }
+.reward-pagination:empty { display: none; }
+.reward-shell .pagination { flex-wrap: wrap; margin-bottom: 0; }
+
+.reward-shell-admin {
+  max-width: 86rem;
+  margin-inline: auto;
+}
+.reward-shell-admin .reward-page-heading {
+  align-items: end;
+  padding: clamp(1rem, 3vw, 1.8rem);
+  border: 1px solid #dddafa;
+  border-radius: 1.1rem;
+  background: linear-gradient(115deg, #f4f0ff, #eef2ff 75%, #fff);
+}
+.reward-shell-admin .reward-page-heading h1 { font-size: clamp(1.55rem, 3vw, 2.1rem); letter-spacing: -.035em; }
+.reward-shell-admin .reward-nav { gap: .35rem; padding: .5rem; }
+.reward-shell-admin .reward-nav-link { min-height: 2.75rem; }
+.reward-shell-admin .reward-nav-link[aria-current] { background: #e9e5ff; color: #432aa0; font-weight: 720; }
+.reward-shell-admin .reward-panel { border: 1px solid var(--reward-border); box-shadow: none; }
+.reward-shell-admin .reward-panel-heading { background: var(--reward-subtle); border-radius: .95rem .95rem 0 0; }
+.reward-shell-admin .reward-filter-panel .reward-panel-body { background: var(--reward-subtle); border-radius: 0 0 .95rem .95rem; }
+.reward-shell-admin .reward-table-wrap thead th { background: var(--reward-subtle); color: #475569; font-size: .82rem; }
+.reward-campaign-link { color: #332073; text-decoration: none; }
+.reward-campaign-link:hover { text-decoration: underline; }
+.reward-campaign-activities { display: block; margin-top: .25rem; color: #526079; font-size: .8rem; font-weight: 500; }
+.reward-field-errors { margin: .45rem 0 0; padding-left: 1.15rem; color: #a32645; font-size: .85rem; }
+.reward-shell-admin .reward-form-actions {
+  padding: .85rem;
+  border: 1px solid var(--reward-border);
+  border-radius: .9rem;
+  background: var(--reward-surface);
+}
+.reward-model-tools { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .85rem; margin-top: 1rem; }
+.reward-probability-total {
+  margin: 0;
+  padding: .35rem .65rem;
+  border-radius: .6rem;
+  background: #fff1d8;
+  color: #784211;
+  font-size: .85rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.reward-probability-total[data-complete="true"] { background: #e0f6eb; color: #175637; }
+#reward-model-preview { scroll-margin-top: calc(var(--header-height, 70px) + 1rem); }
+
+@media (max-width: 575px) {
+  .reward-shell-admin .reward-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .reward-shell-admin .reward-nav-link { justify-content: flex-start; white-space: normal; }
+  .reward-shell-admin .reward-form-actions { justify-content: flex-start; }
+}
+
+.reward-picker {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.reward-picker legend { float: none; width: auto; }
+.reward-picker-list {
+  display: grid;
+  gap: .15rem;
+  align-content: start;
+  min-height: 4.5rem;
+  max-height: 12rem;
+  overflow-y: auto;
+  border: 1px solid var(--reward-border);
+  border-radius: .6rem;
+  background: var(--reward-subtle);
+  padding: .36rem;
+}
+.reward-picker label {
+  display: flex;
+  align-items: flex-start;
+  gap: .6rem;
+  min-width: 0;
+  padding: .4rem .55rem;
+  border-radius: .4rem;
+  font-size: .875rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.reward-picker label:hover, .reward-picker label:has(input:checked) { color: var(--reward-accent); background: #eef2ff; }
+.reward-picker label input { flex: 0 0 auto; }
+.reward-picker-empty { margin: auto .5rem; padding: .4rem 0; color: var(--reward-muted); font-size: .875rem; }
+.reward-trigger {
+  padding: .85rem .9rem;
+  border: 1px solid var(--reward-border);
+  border-radius: .75rem;
+}
+.reward-trigger .form-switch { margin-bottom: 0; }
+.reward-trigger .form-check-label { cursor: pointer; font-weight: 600; }
+.reward-trigger .form-switch .form-check-input { margin-top: .28em; }
+.reward-trigger-settings { min-width: 0; margin-top: .7rem; }
+.reward-calendar-week { min-width: 0; }
+.reward-calendar > summary, .reward-payout-actions > summary { cursor: pointer; color: var(--reward-accent); font-weight: 600; }
+.reward-calendar > summary + div { border-top: 1px solid var(--reward-border); margin-top: 1rem; padding-top: 1rem; }
+.reward-calendar-week + .reward-calendar-week { border-top: 1px solid var(--reward-border); margin-top: .9rem; padding-top: .9rem; }
+
+.reward-outcome-editor { container-type: inline-size; }
+.reward-outcome-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: .7rem;
+  padding: .8rem;
+  margin-bottom: .65rem;
+  min-width: 0;
+  border: 1px solid var(--reward-border);
+  border-radius: .75rem;
+  background: var(--reward-subtle);
+}
+.reward-outcome-fields > * { min-width: 0; }
+.reward-outcome-category, .reward-outcome-kind { grid-column: 1 / -1; }
+.reward-remove-outcome { justify-self: end; }
+@container (min-width: 760px) {
+  .reward-outcome-fields { grid-template-columns: minmax(8rem, 1fr) minmax(11rem, 1.4fr) repeat(3, minmax(6rem, .7fr)) auto; }
+  .reward-outcome-category, .reward-outcome-kind { grid-column: auto; }
+  .reward-remove-outcome { grid-column: -2 / -1; }
+}
+.reward-preview-size { width: min(10rem, 100%); }
+
+.reward-payout-card { padding: clamp(.9rem, 2vw, 1.25rem); }
+.reward-payout-card + .reward-payout-card { border-top: 1px solid var(--reward-border); }
+.reward-payout-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.75rem), 1fr));
+  gap: .75rem 1rem;
+  margin: 0;
+}
+.reward-payout-facts dt { color: var(--reward-muted); font-size: .78rem; font-weight: 600; }
+.reward-payout-facts dd { margin: 0; font-size: .9rem; word-break: break-word; }
+.reward-payout-actions { border-top: 1px solid var(--reward-border); margin-top: 1rem; padding-top: .8rem; }
+.reward-ranking .list-group-item + .list-group-item { border-top: 1px solid var(--reward-border); }
+
+@media (max-width: 575.98px) {
+  .reward-nav-link { flex: 1 1 auto; font-size: .8rem; padding: .55rem .35rem; }
+  .reward-nav-link i { display: none; }
+  .reward-panel-heading { padding: .85rem 1rem; }
+  .reward-table-wrap > .table :is(th, td) { padding: .65rem .75rem; }
+}

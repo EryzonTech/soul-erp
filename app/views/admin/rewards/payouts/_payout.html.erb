@@ -1,0 +1,73 @@
+<article class="reward-payout-card" id="payout-<%= payout.id %>">
+  <header class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+    <div>
+      <h3 class="h6 fw-semibold mb-1"><%= payout.wallet.participant_name %></h3>
+      <p class="small text-muted mb-0"><%= payout.wallet.institute_name %></p>
+    </div>
+    <%= reward_status_badge(payout.status) %>
+  </header>
+  <dl class="reward-payout-facts">
+    <div><dt>Cash balance</dt><dd><%= reward_amount(@balances.fetch(payout.wallet_id, 0), "money") %></dd></div>
+    <div><dt>Payout amount</dt><dd><%= reward_amount(payout.amount, "money") %></dd></div>
+    <div><dt>Transfer date</dt><dd><%= payout.paid_on ? l(payout.paid_on, format: "%d %b %Y") : "—" %></dd></div>
+    <div><dt>Reference</dt><dd><%= payout.reference.presence || "—" %></dd></div>
+    <div><dt>Remarks</dt><dd><%= payout.remarks.presence || "—" %></dd></div>
+    <div><dt>Campaigns</dt><dd><%= payout.allocations.map { |allocation| allocation.ledger_entry.card.campaign_version.name }.uniq.join(", ") %></dd></div>
+  </dl>
+  <% if payout.open? %>
+    <% owns_payout = payout.current_operator_id == current_user.id %>
+    <% owner_name = @operator_names[payout.current_operator_id] %>
+    <p class="small text-muted mt-3 mb-0">
+      Assigned operator: <%= owns_payout ? "You" : (owner_name || "Admin ##{payout.current_operator_id} (unavailable)") %>
+    </p>
+  <% end %>
+  <% if payout.open? && owns_payout %>
+    <details class="reward-payout-actions">
+      <summary>Manage payout</summary>
+      <%= form_with url: admin_rewards_payout_path(payout), method: :patch, scope: :reward_payout, class: "row g-3 mt-0", namespace: "payout_#{payout.id}" do |f| %>
+        <% if payout.status == "pending" %>
+          <div class="col-sm-6"><%= f.label :paid_on, "Transfer date", class: "form-label" %><%= f.date_field :paid_on, max: Rewards::ZONE.today, class: "form-control" %></div>
+          <div class="col-sm-6"><%= f.label :reference, "Transfer reference", class: "form-label" %><%= f.text_field :reference, maxlength: 120, class: "form-control" %></div>
+        <% end %>
+        <div class="col-12"><%= f.label :remarks, class: "form-label" %><%= f.text_area :remarks, value: payout.remarks, maxlength: 2000, class: "form-control" %></div>
+        <div class="col-12">
+          <div class="form-check"><%= f.check_box :confirm_unmade, class: "form-check-input" %><%= f.label :confirm_unmade, "No transfer was made (required to release)", class: "form-check-label" %></div>
+        </div>
+        <div class="col-12 reward-actions">
+          <% if payout.status == "pending" %>
+            <%= f.button "Mark paid", name: "reward_payout[action]", value: "pay", class: "btn btn-sm btn-primary rounded-3" %>
+            <%= f.button "Put on hold", name: "reward_payout[action]", value: "hold", class: "btn btn-sm btn-outline-secondary rounded-3" %>
+          <% else %>
+            <%= f.button "Resume payout", name: "reward_payout[action]", value: "resume", class: "btn btn-sm btn-outline-primary rounded-3" %>
+          <% end %>
+          <%= f.button "Release reservation", name: "reward_payout[action]", value: "cancel", class: "btn btn-sm btn-outline-danger rounded-3" %>
+        </div>
+      <% end %>
+    </details>
+  <% end %>
+  <% if payout.open? && (owner_name.nil? || (owns_payout && payout.status == "on_hold")) %>
+    <% recipients = @operator_names.except(payout.current_operator_id).map { |id, name| [name, id] } %>
+    <% if recipients.any? %>
+      <details class="reward-payout-actions">
+        <summary>Hand off payout</summary>
+        <%= form_with url: admin_rewards_payout_path(payout), method: :patch, scope: :reward_payout,
+          class: "row g-3 mt-0", namespace: "handoff_#{payout.id}" do |f| %>
+          <div class="col-sm-6">
+            <%= f.label :next_operator_id, "New operator", class: "form-label" %>
+            <%= f.select :next_operator_id, recipients, { include_blank: "Select a Master Admin" }, required: true, class: "form-select" %>
+          </div>
+          <div class="col-12">
+            <div class="form-check">
+              <%= f.check_box :confirm_handoff, required: true, class: "form-check-input" %>
+              <%= f.label :confirm_handoff, "I verified the transfer status and confirmed no transfer is in progress.", class: "form-check-label" %>
+            </div>
+            <p class="form-text mb-0">If a transfer was already sent, give its reference to the new operator so they can record it.</p>
+          </div>
+          <div class="col-12">
+            <%= f.button "Hand off payout", name: "reward_payout[action]", value: "handoff", class: "btn btn-sm btn-outline-primary rounded-3" %>
+          </div>
+        <% end %>
+      </details>
+    <% end %>
+  <% end %>
+</article>

@@ -1,0 +1,32 @@
+<%= render layout: "rewards/page", locals: { title: "Reward models", description: "Define prize amounts and probabilities for campaign cards.",
+  admin_navigation: true, action_path: new_admin_rewards_model_path, action_label: "New model" } do %>
+  <% if @models.empty? %>
+    <section class="reward-panel">
+      <%= render "rewards/empty_state", icon: "bi-sliders", title: "No reward models yet",
+        description: "Create a model with cash, coins, or Better Luck outcomes and assign a probability to each." %>
+    </section>
+  <% else %>
+    <section class="reward-panel">
+      <div class="reward-table-wrap" role="region" aria-label="Reward models" tabindex="0">
+        <table class="table table-hover align-middle mb-0">
+          <thead><tr><th scope="col">Model</th><th scope="col">Status</th><th scope="col" class="text-end">Actions</th></tr></thead>
+          <tbody>
+            <% @models.each do |model| %>
+              <tr>
+                <th scope="row"><%= model.name %></th>
+                <td><%= reward_status_badge(model.status) %></td>
+                <td>
+                  <div class="reward-actions justify-content-end">
+                    <%= link_to "Edit", edit_admin_rewards_model_path(model), class: "btn btn-sm btn-outline-primary rounded-3" %>
+                    <%= button_to "Duplicate", duplicate_admin_rewards_model_path(model), class: "btn btn-sm btn-outline-secondary rounded-3" %>
+                  </div>
+                </td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+      <% if @models.total_pages > 1 %><div class="reward-panel-body"><%= paginate @models %></div><% end %>
+    </section>
+  <% end %>
+<% end %>

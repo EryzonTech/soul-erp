@@ -104,6 +104,22 @@ Rails.application.routes.draw do
       end
 
       resources :question_imports, only: [ :index, :show ]
+
+      namespace :rewards do
+        root "campaigns#index"
+        resources :campaigns, except: [ :show, :destroy ] do
+          post :duplicate, on: :member
+          get :options, on: :collection
+        end
+        resources :models, except: [ :show, :destroy ] do
+          post :duplicate, on: :member
+          match :preview, via: [ :post, :patch ], on: :collection
+        end
+        resource :reports, only: :show
+        resources :payouts, only: [ :index, :create, :update ] do
+          patch :threshold, on: :collection
+        end
+      end
     end
   end
 
@@ -113,6 +129,7 @@ Rails.application.routes.draw do
   authenticate :user, lambda { |u| u.institute_admin? || u.master_admin? } do
     namespace :institute_admin do
       root "dashboard#index"
+      get "rewards", to: "reward_reports#show", as: :rewards
       get "dashboard/chart_data", to: "dashboard#chart_data"
       get "dashboard/streak_leaderboards", to: "dashboard#streak_leaderboards"
 

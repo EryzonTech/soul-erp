@@ -1,0 +1,33 @@
+<% prefix = "reward_model[outcomes][#{index}]" %>
+<% id_prefix = "reward-outcome-#{index}" %>
+<% payable = Rewards::CURRENCIES.include?(row["kind"]) %>
+<fieldset class="reward-outcome-fields" data-rewards-model-row>
+  <legend class="visually-hidden">Outcome</legend>
+  <div class="reward-outcome-category">
+    <%= label_tag "#{id_prefix}-category", "Category", class: "form-label" %>
+    <%= text_field_tag "#{prefix}[category]", row["category"], class: "form-control", maxlength: 120, id: "#{id_prefix}-category" %>
+  </div>
+  <div class="reward-outcome-kind">
+    <%= label_tag "#{id_prefix}-kind", "Outcome type", class: "form-label" %>
+    <%= select_tag "#{prefix}[kind]", options_for_select([["Set later (draft)", ""], ["Money", "money"], ["Coins", "coins"],
+      ["Better Luck Next Time", "better_luck"]], row["kind"]), class: "form-select", id: "#{id_prefix}-kind",
+      data: { reward_outcome_kind: true, action: "rewards-model#toggleAmounts" } %>
+  </div>
+  <div>
+    <%= label_tag "#{id_prefix}-probability", "Probability (%)", class: "form-label" %>
+    <%= number_field_tag "#{prefix}[probability]", row["probability"], class: "form-control", step: 0.01, min: 0.01, max: 100,
+      required: true, id: "#{id_prefix}-probability", data: { rewards_model_target: "probability" } %>
+  </div>
+  <div data-reward-amount <%= "hidden" unless payable %>>
+    <%= label_tag "#{id_prefix}-minimum", "Minimum amount", class: "form-label" %>
+    <%= text_field_tag "#{prefix}[minimum]", row["minimum"], class: "form-control", inputmode: "decimal",
+      id: "#{id_prefix}-minimum", disabled: !payable %>
+  </div>
+  <div data-reward-amount <%= "hidden" unless payable %>>
+    <%= label_tag "#{id_prefix}-maximum", "Maximum amount", class: "form-label" %>
+    <%= text_field_tag "#{prefix}[maximum]", row["maximum"], class: "form-control", inputmode: "decimal",
+      id: "#{id_prefix}-maximum", disabled: !payable %>
+  </div>
+  <button type="button" class="btn btn-sm btn-outline-secondary rounded-3 reward-remove-outcome" aria-label="Remove outcome"
+    data-action="rewards-model#remove"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+</fieldset>

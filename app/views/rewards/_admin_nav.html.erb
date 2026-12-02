@@ -1,0 +1,12 @@
+<nav class="reward-nav" aria-label="Reward System">
+  <% [
+    ["campaigns", "Campaigns", "bi-calendar-event", admin_rewards_root_path],
+    ["models", "Reward models", "bi-sliders", admin_rewards_models_path],
+    ["reports", "Reports", "bi-bar-chart", admin_rewards_reports_path],
+    ["payouts", "Payouts", "bi-wallet2", admin_rewards_payouts_path]
+  ].each do |section, label, icon, path| %>
+    <%= link_to path, class: "reward-nav-link", aria: { current: controller_name == section ? "page" : nil } do %>
+      <i class="bi <%= icon %>" aria-hidden="true"></i><span><%= label %></span>
+    <% end %>
+  <% end %>
+</nav>

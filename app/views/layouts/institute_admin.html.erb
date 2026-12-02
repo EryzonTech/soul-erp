@@ -1024,6 +1024,11 @@
               <span>Dashboard</span>
             <% end %>
 
+            <%= link_to institute_admin_rewards_path, class: "nav-link #{'active' if controller_name == 'reward_reports'}" do %>
+              <i class="bi bi-gift"></i>
+              <span>Scratch &amp; Win</span>
+            <% end %>
+
             <!-- Participants Section (Collapsible) -->
             <div class="sidebar-submenu-container">
               <a role="button" 

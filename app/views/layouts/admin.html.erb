@@ -731,6 +731,11 @@
               <span>Dashboard</span>
             <% end %>
 
+            <%= link_to admin_rewards_root_path, class: "nav-link #{'active' if controller_path.start_with?('admin/rewards/')}" do %>
+              <i class="bi bi-gift"></i>
+              <span>Scratch &amp; Win</span>
+            <% end %>
+
             <%= link_to admin_institutes_path, class: "nav-link #{'active' if active_link?('institutes')}" do %>
               <i class="bi bi-building"></i>
               <span>Institutes</span>

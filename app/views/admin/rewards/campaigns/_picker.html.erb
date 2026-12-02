@@ -1,0 +1,18 @@
+<fieldset class="reward-picker" data-rewards-options-target="<%= target %>">
+  <legend class="form-label"><%= label %></legend>
+  <div class="reward-picker-list" data-reward-options-list>
+    <% options.each do |id, text| %>
+      <label>
+        <%= check_box_tag name, id, Array(selected).include?(id), id: nil, class: "form-check-input" %>
+        <span><%= text %></span>
+      </label>
+    <% end %>
+    <p class="reward-picker-empty" data-reward-options-empty <%= "hidden" if options.any? %>><%= empty %></p>
+  </div>
+  <template>
+    <label>
+      <%= check_box_tag name, "", false, id: nil, class: "form-check-input" %>
+      <span></span>
+    </label>
+  </template>
+</fieldset>
