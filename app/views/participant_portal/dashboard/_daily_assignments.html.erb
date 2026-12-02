@@ -23,9 +23,9 @@
               </div>
             <% else %>
               <% if selected_date <= Date.current %>
-                <%= link_to take_assignment_participant_portal_assignment_path(assignment, date: selected_date),
+                <%= button_to start_participant_portal_assignment_path(assignment, date: selected_date),
                     class: "btn btn-start-assignment",
-                    data: { turbo_frame: "_top" } do %>
+                    form: { data: { turbo_frame: "_top" } } do %>
                   <i class="bi bi-play-fill me-1"></i>Start Assignment
                 <% end %>
               <% else %>

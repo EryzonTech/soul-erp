@@ -1,7 +1,7 @@
 module ParticipantPortal
   class AssignmentsController < ParticipantPortal::BaseController
     before_action :set_assignment, except: [ :index, :new, :create ]
-    before_action :prevent_student_view_mutation, only: [ :take_assignment, :submit, :new, :create, :edit, :update, :destroy ]
+    before_action :prevent_student_view_mutation, only: [ :start, :take_assignment, :submit, :new, :create, :edit, :update, :destroy ]
     before_action :ensure_own_custom_assignment, only: [ :edit, :update, :destroy ]
     before_action :check_date_availability, only: [ :submit ]
 
@@ -91,6 +91,19 @@ module ParticipantPortal
       end
     end
 
+    def start
+      date = parse_date(params[:date])
+      unless @assignment.institute_id == own_participant.institute_id && @assignment.available_for_date?(own_participant, date)
+        redirect_to participant_portal_assignments_path, alert: "This assignment is not available for the selected date.",
+          status: :see_other
+        return
+      end
+
+      event_id = Rewards::Availability.deliver(Rewards::CaptureEvent.assignment_start(own_participant, @assignment, date))
+      flash[:earned_reward_event_id] = event_id if event_id
+      redirect_to take_assignment_participant_portal_assignment_path(@assignment, date: date), status: :see_other
+    end
+
     def take_assignment
       @selected_date = parse_date(params[:date])
       @already_submitted = @assignment.answered_by_on_date?(current_participant, @selected_date)
@@ -104,7 +117,7 @@ module ParticipantPortal
 
     def submit
       raw_responses = params[:responses]
-      @responses = raw_responses.present? ? raw_responses.to_unsafe_h : {}
+      @responses = raw_responses.is_a?(ActionController::Parameters) ? raw_responses.to_unsafe_h : {}
 
       # First check if already submitted
       if @assignment.answered_by_on_date?(current_participant, @selected_date)
@@ -113,16 +126,29 @@ module ParticipantPortal
         return
       end
 
-      validation_errors = []
+      @grouped_questions = @assignment.questions_grouped_by_bundle_for_date(@selected_date)
+      @questions = @grouped_questions.values.flatten
+      questions_by_id = @questions.index_by { |question| question.id.to_s }
+      validation_errors = questions_by_id.filter_map do |id, question|
+        "#{question.title}: Answer must be present" if question.required? && !@responses.key?(id)
+      end
       success = false
+      reward_event = nil
 
       begin
         ActiveRecord::Base.transaction do
+          raise ActiveRecord::Rollback if validation_errors.any?
+
           all_saved = true
           saved_response_ids = []
 
           @responses.each do |question_id, response_data|
-            question = Question.find(question_id)
+            question = questions_by_id[question_id.to_s]
+            unless question
+              validation_errors << "The submission included a question unavailable for this date."
+              all_saved = false
+              next
+            end
             response = current_participant.assignment_responses.find_or_initialize_by(
               assignment: @assignment,
               question_id: question_id,
@@ -132,7 +158,7 @@ module ParticipantPortal
             # Handle different question types
             case question.question_type
             when "checkboxes"
-              response.selected_options = response_data[:selected_options].presence || []
+              response.selected_options = Array(response_data[:selected_options]).grep(String).compact_blank
               response.answer = response.selected_options.join(", ")
             when "multiple_choice", "dropdown", "rating"
               response.answer = response_data[:answer]
@@ -158,12 +184,13 @@ module ParticipantPortal
           end
 
           if all_saved && validation_errors.empty?
-            AssignmentResponseLog.log_responses(
+            submission = AssignmentResponseLog.log_responses(
               participant: current_participant,
               assignment: @assignment,
               response_ids: saved_response_ids,
               response_date: @selected_date
             )
+            reward_event = Rewards::CaptureEvent.submission(submission)
             success = true
           else
             raise ActiveRecord::Rollback
@@ -171,12 +198,12 @@ module ParticipantPortal
         end
 
         if success
+          event_id = Rewards::Availability.deliver(reward_event)
+          flash[:earned_reward_event_id] = event_id if event_id
           redirect_to participant_portal_root_path(date: @selected_date),
                       notice: "Assignment submitted successfully!"
         else
-          flash.now[:alert] = "Please fix the following errors:<br>#{validation_errors.join('<br>')}".html_safe
-          @questions = @assignment.all_questions_for_date(@selected_date)
-          @grouped_questions = @assignment.questions_grouped_by_bundle_for_date(@selected_date)
+          flash.now[:alert] = view_context.safe_join([ "Please fix the following errors:", *validation_errors ], view_context.tag.br)
           render :take_assignment, status: :unprocessable_entity
         end
       rescue ActiveRecord::RecordNotUnique => e
@@ -188,15 +215,11 @@ module ParticipantPortal
           redirect_to participant_portal_root_path and return
         else
           flash.now[:alert] = "Some responses were already recorded by a concurrent submission. Please review and try again."
-          @questions = @assignment.all_questions_for_date(@selected_date)
-          @grouped_questions = @assignment.questions_grouped_by_bundle_for_date(@selected_date)
           render :take_assignment, status: :conflict and return
         end
       rescue => e
         Rails.logger.error("Error in submit action: #{e.message}")
         flash.now[:alert] = "Error submitting assignment. Please try again."
-        @questions = @assignment.all_questions_for_date(@selected_date)
-        @grouped_questions = @assignment.questions_grouped_by_bundle_for_date(@selected_date)
         render :take_assignment, status: :unprocessable_entity
       end
     end
@@ -315,7 +338,9 @@ module ParticipantPortal
 
     def set_assignment
       @assignment = Assignment.find(params[:id])
-      unless @assignment.available_for?(current_participant) || @assignment.participant_id == current_participant.id || @assignment.participants.include?(current_participant)
+      participant = current_participant
+      same_institute = @assignment.institute_id == participant.institute_id
+      unless same_institute && (@assignment.available_for?(participant) || @assignment.participant_id == participant.id || @assignment.participants.include?(participant))
         redirect_to participant_portal_assignments_path, alert: "Assignment not found or access denied."
       end
     end

@@ -1,0 +1,18 @@
+<div data-controller="reward-availability"
+  data-reward-availability-url-value="<%= participant_portal_available_rewards_path %>"
+  data-reward-availability-latest-value="<%= latest_available_reward_id || 0 %>"
+  data-action="visibilitychange@document->reward-availability#refresh turbo:before-cache@document->reward-availability#dismiss scratch-card:closed@document->reward-availability#refreshDashboard">
+  <span class="visually-hidden" role="status" aria-atomic="true" data-reward-availability-target="announcement"><%= "You earned a scratch card!" if earned_card_id %></span>
+  <section class="reward-earned-notice" data-reward-availability-target="notice" <%= "hidden" unless earned_card_id %>>
+    <span class="reward-earned-icon" aria-hidden="true"><i class="bi bi-ticket-perforated-fill"></i></span>
+    <div class="reward-earned-copy">
+      <strong>You earned a scratch card!</strong>
+      <span>It’s saved in Scratch &amp; Win.</span>
+    </div>
+    <div class="reward-earned-actions">
+      <%= link_to "Scratch now", participant_portal_rewards_path(open_card: earned_card_id, anchor: "reward-card-list"),
+        data: { reward_availability_target: "link" } %>
+      <button type="button" data-action="reward-availability#dismiss">Later</button>
+    </div>
+  </section>
+</div>

@@ -1,0 +1,15 @@
+<%= paginator.render do %>
+  <nav class="scratch-pagination" aria-label="<%= label %>">
+    <ul class="scratch-pagination-list">
+      <%= prev_page_tag %>
+      <% each_page do |page| %>
+        <% if page.display_tag? %>
+          <%= page_tag page %>
+        <% elsif !page.was_truncated? %>
+          <%= gap_tag %>
+        <% end %>
+      <% end %>
+      <%= next_page_tag %>
+    </ul>
+  </nav>
+<% end %>

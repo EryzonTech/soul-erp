@@ -48,6 +48,32 @@ module ParticipantPortal
     end
     helper_method :viewing_as_student?
 
+    def available_reward_card?
+      latest_available_reward_id.present?
+    end
+    helper_method :available_reward_card?
+
+    def latest_available_reward_id
+      return @latest_available_reward_id if defined?(@latest_available_reward_id)
+
+      @latest_available_reward_id = available_reward_cards.order(id: :desc).pick(:id)
+    end
+    helper_method :latest_available_reward_id
+
+    def earned_reward_card_id(event_id)
+      available_reward_cards.where(event_id: event_id).order(id: :desc).pick(:id) if event_id.present?
+    end
+    helper_method :earned_reward_card_id
+
+    def available_reward_cards
+      return Rewards::Card.none if viewing_as_student?
+
+      participant = own_participant
+      Rewards::Card.available.joins(:wallet).where(reward_wallets: {
+        participant_id: participant.id, institute_id: participant.institute_id
+      })
+    end
+
     def current_institute
       @current_institute ||= current_user&.institute
     end

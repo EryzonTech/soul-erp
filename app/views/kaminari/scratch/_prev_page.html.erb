@@ -1,0 +1,9 @@
+<li>
+  <% if current_page.first? %>
+    <span class="scratch-page-control scratch-page-arrow" aria-hidden="true"><i class="bi bi-chevron-left"></i></span>
+  <% else %>
+    <%= link_to url, class: "scratch-page-control scratch-page-arrow", rel: "prev", aria: { label: "Previous page" } do %>
+      <i class="bi bi-chevron-left" aria-hidden="true"></i>
+    <% end %>
+  <% end %>
+</li>

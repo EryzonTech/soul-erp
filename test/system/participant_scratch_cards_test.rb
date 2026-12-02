@@ -1,0 +1,190 @@
+require "application_system_test_case"
+
+class ParticipantScratchCardsTest < ApplicationSystemTestCase
+  include Warden::Test::Helpers
+
+  setup do
+    @admin = users(:master_admin)
+    @user = users(:two)
+    @student = participants(:two)
+    @institute = institutes(:two)
+    @institute.update_columns(active: true)
+    @day = Rewards::ZONE.today
+    login_as @user, scope: :user
+  end
+
+  teardown do
+    Warden.test_reset!
+  end
+
+  def after_teardown
+    # Reset the browser by ending its session so storage and touch emulation are isolated.
+    page.driver.quit
+    super
+  end
+
+  test "mouse strokes clear the foil and reveal cash in place" do
+    card = issue_card("money", 12_050)
+    page.current_window.resize_to(1280, 900)
+    open_card
+    assert_selector ".scratch-dialog[open] .scratch-foil canvas"
+    assert_selector "#participant-reward-nav-status .badge", text: "Card ready"
+
+    stroke(:mouse, [ [ 0.15, 0.18 ], [ 0.43, 0.18 ] ])
+    short_progress = scratch_progress
+    assert_operator short_progress, :>, 0
+    assert_operator short_progress, :<, 35
+    3.times { stroke(:mouse, [ [ 0.15, 0.18 ], [ 0.43, 0.18 ] ]) }
+    assert_in_delta short_progress, scratch_progress, 1
+    assert_nil card.reload.scratched_at
+
+    finish_scratch(:mouse)
+    assert_selector ".scratch-dialog[open] [data-outcome='money']", text: "₹120.50 cash"
+    assert_current_path participant_portal_rewards_path
+    assert_selector ".scratch-balance-cash dd", text: "₹120.50"
+    assert_selector ".scratch-history[data-currency='money'] .scratch-history-list", text: "Scratch card reward"
+    assert_no_selector "#participant-reward-nav-status .badge"
+    assert_equal 1, card.wallet.ledger_entries.count
+
+    find(".scratch-dialog-close").click
+    assert_no_selector "dialog[open]"
+    assert_selector ".scratch-ticket[data-status='scratched'] h3:focus"
+  end
+
+  test "touch strokes open the mobile sheet and reveal coins" do
+    card = issue_card("coins", 25)
+    page.driver.browser.execute_cdp("Emulation.setDeviceMetricsOverride", width: 400, height: 850, deviceScaleFactor: 1, mobile: true)
+    open_card
+    assert_selector ".scratch-dialog[open]"
+    assert_equal "none", page.evaluate_script("getComputedStyle(document.querySelector('.scratch-foil canvas')).touchAction")
+    assert_in_delta 0, page.evaluate_script("innerHeight - document.querySelector('dialog').getBoundingClientRect().bottom"), 1
+
+    stroke(:touch, [ [ 0.15, 0.18 ], [ 0.8, 0.18 ] ])
+    assert_operator scratch_progress, :>, 0
+    assert_nil card.reload.scratched_at
+    finish_scratch(:touch)
+
+    assert_selector ".scratch-dialog[open] [data-outcome='coins']", text: "25 coins"
+    assert_selector ".scratch-balance-coins dd", text: "25"
+    assert_selector ".scratch-history[data-currency='coins'] .scratch-history-list", text: "Scratch card reward"
+    assert_equal [ 0, 25, 0 ], card.wallet.balance_snapshot
+  end
+
+  test "the keyboard reveal can retry a failed request and Better Luck creates no credit" do
+    card = issue_card("better_luck", 0)
+    page.driver.browser.execute_cdp("Emulation.setEmulatedMedia", features: [ { name: "prefers-reduced-motion", value: "reduce" } ])
+    visit participant_portal_rewards_path
+    opener = find_button("Scratch card", exact: true)
+    opener.send_keys(:enter)
+    assert_selector "dialog[open]"
+    find(".scratch-dialog-close").send_keys(:escape)
+    assert_no_selector "dialog[open]"
+    assert_selector ".scratch-card-open:focus"
+    opener.send_keys(:enter)
+
+    # Chrome blocks port 1 before a request is sent.
+    page.execute_script(<<~JS)
+      document.querySelector('dialog form').addEventListener('turbo:before-fetch-request', (event) => {
+        event.detail.url.port = '1'
+      }, { once: true })
+    JS
+    find_button("Reveal without scratching").send_keys(:enter)
+    assert_selector ".scratch-reveal-status", text: "Try again."
+    assert_nil card.reload.scratched_at
+
+    find_button("Reveal without scratching").send_keys(:enter)
+    assert_selector ".scratch-dialog[open] [data-outcome='better_luck']", text: "Better Luck Next Time"
+    assert_equal "none", page.evaluate_script("getComputedStyle(document.querySelector('#scratch-dialog-result .scratch-result')).animationName")
+    assert_no_selector ".scratch-dialog .scratch-confetti"
+    assert_equal 0, card.wallet.ledger_entries.count
+    assert card.reload.scratched_at?
+  end
+
+  test "the assignment success page offers a card that can be scratched later" do
+    question = @institute.questions.create!(title: "How did it go?", question_type: "short_answer", required: true, active: true)
+    assignment = @institute.assignments.create!(title: "Daily check-in", start_date: @day - 1, end_date: @day + 1,
+      assignment_type: "individual", active: true)
+    assignment.assignment_participants.create!(participant: @student)
+    assignment.assignment_questions.create!(question: question, order_number: 1)
+    campaign = publish_campaign("coins", 25, triggers: { "assignment_submit" => { "limit" => "day" } }, assignment_ids: [ assignment.id ])
+    page.driver.browser.execute_cdp("Emulation.setDeviceMetricsOverride", width: 390, height: 844, deviceScaleFactor: 1, mobile: true)
+    visit take_assignment_participant_portal_assignment_path(assignment, date: @day)
+    fill_in "responses[#{question.id}][answer]", with: "Done"
+    click_button "Submit Assignment"
+
+    assert_selector ".reward-earned-notice", text: "You earned a scratch card!"
+    assert_no_selector "dialog[open]"
+    within(".reward-earned-notice") { click_button "Later" }
+    assert_no_selector ".reward-earned-notice"
+    visit participant_portal_rewards_path
+    assert_selector ".scratch-ticket[data-status='available']"
+    assert_no_selector "dialog[open]"
+    assert_nil Rewards::Card.find_by!(campaign: campaign).scratched_at
+  end
+
+  test "an open portal receives an attendance reward and opens it only on request" do
+    campaign = publish_campaign("coins", 25, triggers: { "attendance" => { "limit" => "day" } })
+    program = training_programs(:two)
+    program.update_columns(start_date: @day - 1, end_date: @day + 1, participant_id: @student.id, program_type: "individual")
+    visit participant_portal_rewards_path
+
+    assert_selector "[data-controller='reward-availability']", visible: :all, wait: 8 do |element|
+      page.evaluate_script("window.Stimulus?.getControllerForElementAndIdentifier(arguments[0], 'reward-availability')?.pollTimer === null", element)
+    end
+    assert_no_selector ".reward-earned-notice"
+    assert_selector ".scratch-empty", text: "No scratch cards yet"
+    program.attendances.create!(participant: @student, date: @day, status: "present", marked_by: @admin)
+    RewardEventJob.perform_now(@student.id)
+
+    assert_selector ".reward-earned-notice", text: "You earned a scratch card!"
+    assert_selector ".scratch-ticket[data-status='available']"
+    assert_no_selector "dialog[open]"
+    click_link "Scratch now"
+    assert_selector ".scratch-dialog[open] h2", text: "Browser test card"
+    assert_nil Rewards::Card.find_by!(campaign: campaign).scratched_at
+  end
+
+  private
+
+  def issue_card(kind, amount)
+    campaign = publish_campaign(kind, amount, triggers: { "first_login" => { "limit" => "day" } })
+    Rewards::CaptureEvent.login(@user)
+    RewardEventJob.perform_now(@student.id)
+    Rewards::Card.find_by!(campaign: campaign)
+  end
+
+  def publish_campaign(kind, amount, triggers:, assignment_ids: [])
+    model = Rewards::Model.new.save_version!(name: "Browser test model", status: "active", description: "", actor: @admin,
+      outcomes: [ { "kind" => kind, "weight" => 10_000, "minimum" => amount, "maximum" => amount } ])
+    campaign = Rewards::Campaign.new
+    campaign.save_version!({ name: "Browser test card", status: "active", description: "", rules: "", starts_on: @day, ends_on: @day + 1,
+      institute_ids: [ @institute.id ], assignment_ids: assignment_ids, model_version_id: model.id, triggers: triggers }, actor: @admin)
+    campaign
+  end
+
+  def open_card
+    visit participant_portal_rewards_path
+    click_button "Scratch card", exact: true
+  end
+
+  def finish_scratch(kind)
+    stroke(kind, [ [ 0.12, 0.3 ], [ 0.9, 0.3 ], [ 0.9, 0.52 ], [ 0.12, 0.52 ], [ 0.12, 0.75 ], [ 0.9, 0.75 ] ])
+  end
+
+  def scratch_progress
+    find(".scratch-progress").value.to_f
+  end
+
+  def stroke(kind, fractions)
+    canvas = find(".scratch-foil canvas")
+    left, top, width, height = page.evaluate_script("(({left, top, width, height}) => [left, top, width, height])(arguments[0].getBoundingClientRect())", canvas)
+    actions = page.driver.browser.action
+    pointer = actions.add_pointer_input(kind, "scratch-#{kind}")
+    fractions.each_with_index do |(x, y), index|
+      pointer.create_pointer_move(x: (left + width * x).round, y: (top + height * y).round, duration: 0.10, origin: :viewport)
+      pointer.create_pointer_down(:left) if index.zero?
+    end
+    pointer.create_pointer_up(:left)
+    actions.perform
+  end
+end

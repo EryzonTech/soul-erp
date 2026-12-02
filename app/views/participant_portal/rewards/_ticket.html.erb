@@ -1,0 +1,39 @@
+<% available = status == "available" %>
+<article id="<%= dom_id(card) %>" class="scratch-ticket" data-status="<%= status %>" data-tone="<%= tone %>">
+  <header class="scratch-ticket-heading">
+    <span class="scratch-ticket-icon"><i class="bi bi-ticket-perforated" aria-hidden="true"></i></span>
+    <span class="scratch-ticket-status"><%= status.humanize %></span>
+    <h3 tabindex="-1"><%= card.campaign_version.name %></h3>
+    <% if available && card.expires_at %>
+      <p>Reveal by <%= (card.expires_at.in_time_zone(Rewards::ZONE).to_date - 1).strftime("%d %b %Y") %></p>
+    <% end %>
+  </header>
+
+  <div class="scratch-ticket-body">
+    <% if available %>
+      <%= button_to participant_portal_reveal_reward_card_path(card, request.query_parameters.slice("card_page", "money_page", "coins_page")),
+        class: "scratch-card-open", data: { scratch_card_target: "opener", action: "click->scratch-card#open" },
+        form: { data: { turbo: false } } do %>
+        <i class="bi bi-stars" aria-hidden="true"></i><span>Reveal reward</span>
+      <% end %>
+    <% else %>
+      <% icon = status == "expired" ? "bi-clock-history" : ({ "money" => "bi-wallet2", "coins" => "bi-coin", "better_luck" => "bi-stars" }.fetch(card.outcome_type)) %>
+      <div class="scratch-ticket-result" data-outcome="<%= status == "scratched" ? card.outcome_type : "expired" %>">
+        <i class="bi <%= icon %>" aria-hidden="true"></i>
+        <% if status == "scratched" %>
+          <p class="reward-outcome"><%= reward_outcome_label(card) %></p>
+        <% else %>
+          <p>The reveal deadline has passed.</p>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+
+  <% if card.campaign_version.rules.present? || card.campaign_version.description.present? %>
+    <details class="scratch-ticket-rules">
+      <summary>Campaign rules</summary>
+      <% if card.campaign_version.description.present? %><p><%= card.campaign_version.description %></p><% end %>
+      <% if card.campaign_version.rules.present? %><p><%= card.campaign_version.rules %></p><% end %>
+    </details>
+  <% end %>
+</article>

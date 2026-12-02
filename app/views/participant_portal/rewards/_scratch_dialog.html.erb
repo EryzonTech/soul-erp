@@ -1,0 +1,29 @@
+<dialog class="scratch-dialog" aria-labelledby="scratch-dialog-title" data-scratch-card-target="dialog"
+  data-action="cancel->scratch-card#cancel close->scratch-card#closed">
+  <header class="scratch-dialog-header">
+    <h2 id="scratch-dialog-title" data-scratch-card-target="title">Scratch card</h2>
+    <button type="button" class="scratch-dialog-close" aria-label="Close scratch card" autofocus
+      data-action="scratch-card#close" data-scratch-card-target="closeButton">
+      <i class="bi bi-x-lg" aria-hidden="true"></i>
+    </button>
+  </header>
+
+  <%= form_with url: participant_portal_rewards_path, authenticity_token: form_authenticity_token,
+    data: { scratch_card_target: "form", action: "submit->scratch-card#submit turbo:submit-end->scratch-card#finish" } do |form| %>
+    <p class="scratch-instructions">Rub the foil with your finger or mouse.</p>
+    <div class="scratch-foil" aria-hidden="true">
+      <span class="scratch-underlay" data-scratch-card-target="underlay">
+        <i class="bi bi-stars"></i>
+        <span>Reward hidden</span>
+      </span>
+      <canvas width="560" height="420" data-scratch-card-target="canvas"
+        data-action="pointerdown->scratch-card#start pointermove->scratch-card#scratch pointerup->scratch-card#stop pointercancel->scratch-card#stop lostpointercapture->scratch-card#stop"></canvas>
+    </div>
+    <progress class="scratch-progress" max="35" value="0" aria-label="Scratch progress" data-scratch-card-target="progress"></progress>
+    <p class="scratch-reveal-status" role="status" data-scratch-card-target="status"></p>
+    <%= form.button "Reveal without scratching", type: "submit", class: "scratch-reveal-button",
+      data: { scratch_card_target: "button", turbo_submits_with: "Revealing…" } %>
+  <% end %>
+
+  <div id="scratch-dialog-result" aria-live="polite" aria-atomic="true"></div>
+</dialog>

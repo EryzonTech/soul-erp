@@ -1,0 +1,510 @@
+require "test_helper"
+require "minitest/mock"
+
+class ScratchAndWinTest < ActionDispatch::IntegrationTest
+  include Devise::Test::IntegrationHelpers
+  include ActiveJob::TestHelper
+
+  setup do
+    @admin = users(:master_admin)
+    @user = users(:two)
+    @student = participants(:two)
+    @institute = institutes(:two)
+    @institute.update_columns(active: true)
+    @day = Rewards::ZONE.today
+  end
+
+  test "reward pagination keeps each list on its selected page and links back to that list" do
+    triggers = { "first_login" => { "limit" => "day" } }
+    cash_campaign = make_campaign(triggers: triggers)
+    coins_campaign = make_campaign(triggers: triggers, kind: "coins", amount: 25)
+    Rewards::CaptureEvent.login(@user)
+    RewardEventJob.perform_now(@student.id)
+    cash_card = Rewards::Card.find_by!(campaign: cash_campaign)
+    coins_card = Rewards::Card.find_by!(campaign: coins_campaign)
+    Rewards::RevealCard.call(cash_card)
+    Rewards::RevealCard.call(coins_card)
+
+    20.times do |index|
+      event = cash_card.event.dup
+      event.assign_attributes(first_login: false, source_key: "reward-pages-#{index}")
+      event.save!
+      [ cash_card, coins_card ].each do |original|
+        card = original.dup
+        card.assign_attributes(event: event, scratched_at: nil)
+        card.save!
+        Rewards::RevealCard.call(card)
+      end
+    end
+
+    sign_in @user
+    get participant_portal_rewards_path(money_page: 2, coins_page: 2)
+    assert_response :success
+    assert_select "nav[aria-label='Scratch card pages']" do
+      assert_select "[aria-current='page']", text: "1"
+      assert_select ".scratch-page-gap[aria-hidden='true']", count: 1
+      assert_select "a[href=?]", participant_portal_rewards_path(card_page: 5, money_page: 2, coins_page: 2, anchor: "reward-card-list")
+    end
+
+    get participant_portal_rewards_path(card_page: 3, money_page: 2, coins_page: 2)
+    assert_response :success
+    assert_select "nav[aria-label='Scratch card pages'] li", count: 7
+    assert_select "nav[aria-label='Money history pages']" do
+      assert_select "[aria-current='page']", text: "2"
+      assert_select "a[rel='next'][href=?]", participant_portal_rewards_path(card_page: 3, money_page: 3, coins_page: 2, anchor: "reward-money-history")
+    end
+    assert_select "nav[aria-label='Coin history pages']" do
+      assert_select "[aria-current='page']", text: "2"
+      assert_select "a[rel='prev'][href=?]", participant_portal_rewards_path(card_page: 3, money_page: 2, anchor: "reward-coins-history")
+    end
+  end
+
+  test "master admin previews and configures versioned models and campaigns through the portal" do
+    sign_in @admin
+    get new_admin_rewards_model_path
+    assert_response :success
+    assert_select 'nav[aria-label="Reward System"] [aria-current="page"]', count: 1, text: "Reward models"
+    outcomes = { "0" => { kind: "money", category: "Prize", probability: "25", minimum: "120.50" },
+      "1" => { kind: "better_luck", probability: "75" } }
+    form = { name: "Portal model", status: "active", outcomes: outcomes }
+    assert_no_difference "Rewards::Model.count" do
+      post preview_admin_rewards_models_path, params: { reward_model: form, population: 1000 }
+    end
+    assert_response :success
+    assert_select "#reward-model-preview h2", text: /Expected results for 1,000/
+    assert_includes response.body, "120.50"
+
+    invalid_form = form.deep_dup
+    invalid_form[:outcomes]["1"][:probability] = "76"
+    assert_no_difference "Rewards::Model.count" do
+      post admin_rewards_models_path, params: { reward_model: invalid_form }
+    end
+    assert_response :unprocessable_entity
+    assert_includes response.body, "100%"
+
+    post admin_rewards_models_path, params: { reward_model: form }
+    assert_redirected_to admin_rewards_models_path
+    model = Rewards::Model.find_by!(name: form[:name])
+    version = model.current_version
+    assert_equal 12_050, version.outcomes.first["minimum"]
+
+    get new_admin_rewards_campaign_path
+    assert_response :success
+    assert_select "button[name='campaign_status'][value='active']", text: "Activate campaign"
+    assert_select "input[type='submit'][value='Save draft']"
+    assert_select "details:not([open]) summary", text: "Advanced settings"
+    assert_select 'input[type=checkbox][name="reward_campaign[institute_ids][]"][value=?]', @institute.id.to_s
+    assert_select "#reward-settings-first_login[disabled][hidden]"
+    post admin_rewards_campaigns_path, params: { campaign_status: "active", reward_campaign: {
+      name: "Portal campaign", status: "draft", institute_ids: [ "", @institute.id ],
+      starts_on: @day, ends_on: @day + 7, model_version_id: version.id,
+      triggers: { timed_login: { enabled: "1", limit: "day", time: "10:30" } },
+      calendar: { "1" => version.id }
+    } }
+    assert_redirected_to admin_rewards_root_path
+    campaign = Rewards::Campaign.find_by!(name: "Portal campaign")
+    assert_equal "10:30", campaign.current_version.triggers.fetch("timed_login").fetch("time")
+    assert_equal version.id, campaign.current_version.calendar.fetch("1")
+    get admin_rewards_root_path
+    assert_response :success
+    assert_select ".reward-campaign-link", text: "Portal campaign"
+    assert_select ".reward-campaign-activities", text: "Login at or after the configured time"
+
+    post duplicate_admin_rewards_campaign_path(campaign)
+    assert_response :see_other
+    assert_equal "draft", Rewards::Campaign.find_by!(name: "Copy of Portal campaign").status
+    post duplicate_admin_rewards_model_path(model)
+    assert_response :see_other
+    assert_equal "draft", Rewards::Model.find_by!(name: "Copy of Portal model").status
+    assert Rewards::Audit.exists?(subject_type: "Rewards::Campaign", subject_id: campaign.id, actor_id: @admin.id)
+  end
+
+  test "explicit login earns a hidden outcome and reveal credits it once" do
+    travel_to Time.utc(2026, 12, 2, 5) do
+      @day = Rewards::ZONE.today
+      campaign = make_campaign(triggers: { "first_login" => { "limit" => "day" },
+        "timed_login" => { "limit" => "day", "time" => "10:30" } })
+      @user.update_columns(encrypted_password: Devise::Encryptor.digest(User, "Reward-test-password-123"))
+      post user_session_path, params: { user: { login: @user.email, password: "incorrect-password" } }
+      assert_not Rewards::Event.exists?(participant_id: @student.id)
+      post user_session_path, params: { user: { login: @user.email, password: "Reward-test-password-123" } }
+      assert_redirected_to participant_portal_root_path
+      card = Rewards::Card.find_by!(campaign: campaign)
+      assert_equal %w[first_login timed_login], card.trigger_keys.sort
+      assert_nil card.scratched_at
+      assert_not card.wallet.ledger_entries.exists?
+
+      get participant_portal_rewards_path
+      assert_response :success
+      assert_select ".reward-earned-notice:not([hidden]) a", text: "Scratch now"
+      assert_select "meta[name='turbo-cache-control'][content='no-cache']", count: 1
+      assert_select "button", text: "Reveal reward"
+      assert_select "dialog:not([open]) progress[aria-label='Scratch progress']", count: 1
+      assert_select "dialog button", text: "Reveal without scratching"
+      assert_select ".scratch-pagination", count: 0
+      assert_select ".reward-outcome", count: 0
+      assert_select "#reward-result, .scratch-confetti", count: 0
+      assert_not_includes response.body, "Private award"
+
+      2.times do
+        post participant_portal_reveal_reward_card_path(card, format: :json), params: { outcome: "coins", amount: 1 }
+        assert_response :success
+        assert_equal({ "status" => "scratched", "outcome" => "money", "amount" => 12_050, "category" => "Private award" }, response.parsed_body)
+      end
+      assert_equal 1, card.wallet.ledger_entries.count
+      assert_equal [ 12_050, 0, 12_050 ], card.wallet.balance_snapshot
+      post participant_portal_reveal_reward_card_path(card)
+      assert_redirected_to participant_portal_rewards_path(revealed: card.id, anchor: "reward-result")
+      assert_equal 1, card.wallet.ledger_entries.count
+      get participant_portal_rewards_path(revealed: card.id)
+      assert_response :success
+      assert_select "#reward-result", text: /120\.50/
+      assert_select "#reward-result[role='status'][data-outcome='money'] .scratch-confetti[aria-hidden='true']"
+      assert_select ".scratch-history-list p", text: "Scratch card reward"
+    end
+  end
+
+  test "interactive reveal refreshes the cards and wallet in place and an expired card displays no outcome" do
+    campaign = make_campaign(triggers: { "first_login" => { "limit" => "day" } })
+    Rewards::CaptureEvent.login(@user)
+    RewardEventJob.perform_now(@student.id)
+    card = Rewards::Card.find_by!(campaign: campaign)
+    sign_in @user
+    stream_headers = { "Accept" => "text/vnd.turbo-stream.html" }
+
+    9.times do |index|
+      event = card.event.dup
+      event.assign_attributes(first_login: false, source_key: "pagination-#{index}")
+      event.save!
+      duplicate = card.dup
+      duplicate.assign_attributes(event: event)
+      duplicate.save!
+    end
+
+    2.times do
+      post participant_portal_reveal_reward_card_path(card, card_page: 2), headers: stream_headers
+      assert_response :success
+      assert_equal "text/vnd.turbo-stream.html", response.media_type
+      assert_select "turbo-stream[action='update'][target='scratch-dialog-result'] .scratch-result[data-outcome='money']", text: /120\.50/
+      assert_select "turbo-stream[action='update'][target='participant-rewards-dashboard'] .scratch-balance-cash dd", text: /120\.50/
+      assert_select ".scratch-history-list p", text: "Scratch card reward"
+      assert_select ".scratch-ticket[data-status='scratched']", count: 1
+      assert_select ".scratch-pagination[aria-label='Scratch card pages'] [aria-current='page']", text: "2"
+      assert_select ".scratch-pagination a[rel='prev'][href=?]", participant_portal_rewards_path(anchor: "reward-card-list")
+      assert_select ".scratch-pagination a[rel='next']", count: 0
+      assert_select ".scratch-pagination a[href*='/reveal']", count: 0
+    end
+    assert_equal 1, card.wallet.ledger_entries.count
+
+    expired = card.wallet.cards.available.first
+    expired.update!(expires_at: 1.minute.ago)
+    assert_no_difference "Rewards::LedgerEntry.count" do
+      post participant_portal_reveal_reward_card_path(expired), headers: stream_headers
+      assert_response :success
+      assert_select "#reward-result", count: 0
+      assert_select ".scratch-result[data-outcome='expired'] strong", text: "This card has expired"
+      assert_select ".scratch-result .scratch-confetti", count: 0
+      post participant_portal_reveal_reward_card_path(expired)
+      assert_redirected_to participant_portal_rewards_path
+    end
+    assert_nil expired.reload.scratched_at
+  end
+
+  test "assignment start uses a POST and a valid submission combines its two triggers" do
+    assignment, question = make_assignment
+    triggers = {
+      "assignment_start" => { "limit" => "assignment" },
+      "assignment_submit" => { "limit" => "assignment" },
+      "selected_question" => { "limit" => "assignment", "question_ids" => [ question.id ] }
+    }
+    campaign = make_campaign(triggers: triggers, assignment_ids: [ assignment.id ])
+    sign_in @user
+
+    get take_assignment_participant_portal_assignment_path(assignment, date: @day)
+    assert_response :success
+    assert_not Rewards::Event.exists?(kind: "assignment_start", assignment_id: assignment.id)
+
+    post start_participant_portal_assignment_path(assignment, date: @day)
+    assert_response :see_other
+    assert_equal 1, Rewards::Card.where(campaign: campaign).count
+    follow_redirect!
+    assert_select ".reward-earned-notice:not([hidden])"
+    post start_participant_portal_assignment_path(assignment, date: @day)
+    follow_redirect!
+    assert_select ".reward-earned-notice:not([hidden])", count: 0
+
+    post submit_participant_portal_assignment_path(assignment, date: @day), params: { responses: { question.id => { answer: "" } } }
+    assert_response :unprocessable_entity
+    assert_not Rewards::Event.exists?(kind: "assignment_submit", assignment_id: assignment.id)
+    assert_no_difference "AssignmentResponse.count" do
+      post submit_participant_portal_assignment_path(assignment, date: @day),
+        params: { responses: { questions(:required_question).id => { answer: "Unavailable" } } }
+    end
+    assert_response :unprocessable_entity
+    post submit_participant_portal_assignment_path(assignment, date: @day), params: { responses: { question.id => { answer: "Done" } } }
+    assert_response :redirect
+    cards = Rewards::Card.where(campaign: campaign).order(:id)
+    assert_equal 2, cards.count
+    assert_equal %w[assignment_submit selected_question], cards.last.trigger_keys.sort
+    assert_equal assignment.id, cards.last.assignment_id
+    follow_redirect!
+    assert_select ".reward-earned-notice:not([hidden]) a[href=?]",
+      participant_portal_rewards_path(open_card: cards.last.id, anchor: "reward-card-list")
+    assert_nil cards.last.scratched_at
+  end
+
+  test "a busy issuance preserves the assignment and the queued event catches up" do
+    assignment, question = make_assignment
+    campaign = make_campaign(assignment_ids: [ assignment.id ], triggers: { "assignment_submit" => { "limit" => "day" } })
+    sign_in @user
+    issuer = Rewards::IssueCards.new(@student.id)
+
+    issuer.stub(:call, ->(**) { raise ActiveRecord::LockWaitTimeout }) do
+      Rewards::IssueCards.stub(:new, issuer) do
+        post submit_participant_portal_assignment_path(assignment, date: @day), params: { responses: { question.id => { answer: "Done" } } }
+      end
+    end
+    assert_redirected_to participant_portal_root_path(date: @day)
+    assert Rewards::Event.pending.exists?(participant_id: @student.id, kind: "assignment_submit")
+    assert_not Rewards::Card.exists?(campaign: campaign)
+    follow_redirect!
+    assert_select ".reward-earned-notice:not([hidden])", count: 0
+
+    RewardEventJob.perform_now(@student.id)
+    card = Rewards::Card.find_by!(campaign: campaign)
+    get participant_portal_available_rewards_path
+    assert_response :success
+    assert_equal({ "card_id" => card.id, "scratch_url" => participant_portal_rewards_path(open_card: card.id, anchor: "reward-card-list") }, response.parsed_body)
+  end
+
+  test "an omitted required answer prevents any submission or reward" do
+    assignment, selected_question = make_assignment
+    required_question = @institute.questions.create!(title: "Another required question", question_type: "short_answer", required: true, active: true)
+    optional_question = @institute.questions.create!(title: "Optional question", question_type: "short_answer", required: false, active: true)
+    future_question = @institute.questions.create!(title: "Future required question", question_type: "short_answer", required: true, active: true, from_day: 3)
+    assignment.assignment_questions.create!(question: required_question, order_number: 2)
+    assignment.assignment_questions.create!(question: optional_question, order_number: 3)
+    assignment.assignment_questions.create!(question: future_question, order_number: 4)
+    campaign = make_campaign(assignment_ids: [ assignment.id ], triggers: {
+      "assignment_submit" => { "limit" => "day" },
+      "selected_question" => { "limit" => "day", "question_ids" => [ selected_question.id ] }
+    })
+    sign_in @user
+    path = submit_participant_portal_assignment_path(assignment, date: @day)
+    answers = { selected_question.id => { answer: "Completed" } }
+
+    assert_no_difference [ "AssignmentResponse.count", "AssignmentResponseLog.count", "Rewards::Event.count" ] do
+      post path, params: { responses: answers }
+      assert_response :unprocessable_entity
+      assert_includes response.body, required_question.title
+    end
+    RewardEventJob.perform_now(@student.id)
+    assert_not Rewards::Card.exists?(campaign: campaign)
+
+    answers[required_question.id] = { answer: "Also completed" }
+    post path, params: { responses: answers }
+    assert_redirected_to participant_portal_root_path(date: @day)
+    RewardEventJob.perform_now(@student.id)
+    assert_equal %w[assignment_submit selected_question], Rewards::Card.find_by!(campaign: campaign).trigger_keys.sort
+  end
+
+  test "stale campaign form cannot reactivate a paused campaign" do
+    campaign = make_campaign(triggers: { "first_login" => { "limit" => "day" } })
+    original = campaign.current_version
+    attributes = { name: campaign.name, status: "active", starts_on: @day, ends_on: @day + 7,
+      model_version_id: original.model_version_id, institute_ids: [ @institute.id ],
+      triggers: { first_login: { enabled: "1", limit: "day" } } }
+    sign_in @admin
+    get edit_admin_rewards_campaign_path(campaign)
+    assert_select "input[name='expected_version_id'][value='#{original.id}']"
+
+    patch admin_rewards_campaign_path(campaign), params: { expected_version_id: original.id,
+      reward_campaign: attributes.merge(status: "inactive") }
+    assert_redirected_to admin_rewards_root_path
+    paused = campaign.reload.current_version
+
+    assert_no_difference [ "Rewards::CampaignVersion.count", "Rewards::Audit.count" ] do
+      patch admin_rewards_campaign_path(campaign), params: { expected_version_id: original.id, reward_campaign: attributes }
+      assert_response :conflict
+      assert_includes response.body, "Open version #{paused.id}"
+      assert_select "a", text: "Open current version"
+    end
+    assert_equal "inactive", campaign.reload.status
+  end
+
+  test "model preview preserves the expected revision and stale model edits are rejected" do
+    original = Rewards::Model.new.save_version!(name: "Original model", status: "active", description: "", actor: @admin,
+      outcomes: [ { "kind" => "money", "weight" => 10_000, "minimum" => 200, "maximum" => 200 } ])
+    model = original.model
+    form = { name: "First update", status: "active", outcomes: { "0" => { kind: "money", minimum: "3", probability: "100" } } }
+    sign_in @admin
+    get edit_admin_rewards_model_path(model)
+    assert_select "input[name='expected_version_id'][value='#{original.id}']"
+
+    patch admin_rewards_model_path(model), params: { expected_version_id: original.id, reward_model: form }
+    assert_redirected_to admin_rewards_models_path
+    latest = model.reload.current_version
+
+    stale = { expected_version_id: original.id, reward_model: form.merge(name: "Stale update") }
+    patch preview_admin_rewards_models_path, params: stale.merge(editing_id: model.id, population: 100)
+    assert_response :success
+    assert_select "input[name='expected_version_id'][value='#{original.id}']"
+
+    assert_no_difference [ "Rewards::ModelVersion.count", "Rewards::Audit.count" ] do
+      patch admin_rewards_model_path(model), params: stale
+      assert_response :conflict
+      assert_includes response.body, "Open version #{latest.id}"
+      patch admin_rewards_model_path(model), params: { reward_model: form }
+      assert_response :conflict
+    end
+    assert_equal "First update", model.reload.name
+  end
+
+  test "master payout report exports sheets and institute admins only see their own awards" do
+    campaign = make_campaign(triggers: { "first_login" => { "limit" => "day" } })
+    Rewards::CaptureEvent.login(@user)
+    RewardEventJob.perform_now(@student.id)
+    card = Rewards::Card.find_by!(campaign: campaign)
+    Rewards::RevealCard.call(card)
+
+    sign_in @admin
+    get admin_rewards_reports_path
+    assert_response :success
+    assert_select "th", text: /#{campaign.name}/
+    get admin_rewards_payouts_path
+    assert_response :success
+    assert_select "button", text: "Reserve full balance"
+    post admin_rewards_payouts_path, params: { wallet_id: card.wallet_id }
+    assert_response :see_other
+    payout = Rewards::Payout.find_by!(wallet_id: card.wallet_id)
+    assert_equal 12_050, payout.amount
+    get admin_rewards_payouts_path
+    assert_response :success
+    assert_select "#payout-#{payout.id} summary", text: "Manage payout"
+    patch admin_rewards_payout_path(payout), params: { reward_payout: { action: "pay", paid_on: @day, reference: "TX-123", remarks: "=1+1 <ok>" } }
+    assert_response :see_other
+    assert_equal "paid", payout.reload.status
+    assert_equal 0, card.wallet.available_cash
+
+    get admin_rewards_payouts_path(format: :xls), params: { campaign_id: campaign.id, status: "paid", from: @day, to: @day }
+    assert_response :success
+    assert_includes response.media_type, "application/vnd.ms-excel"
+    assert_includes response.body, "TX-123"
+    assert_includes response.body, '<Data ss:Type="String">=1+1 &lt;ok&gt;</Data>'
+
+    sign_out @admin
+    sign_in users(:one)
+    get institute_admin_rewards_path, params: { institute_id: @institute.id }
+    assert_response :success
+    assert_not_includes response.body, campaign.name
+    get admin_rewards_payouts_path(format: :xls)
+    assert_response :redirect
+  end
+
+  test "only the assigned operator can act on a payout until a confirmed handoff" do
+    next_operator = User.create!(role: :master_admin, username: "second-payout-admin", password: "Test-password-only-123",
+      first_name: "Second operator", active: true)
+    campaign = make_campaign(triggers: { "first_login" => { "limit" => "day" } })
+    Rewards::CaptureEvent.login(@user)
+    RewardEventJob.perform_now(@student.id)
+    card = Rewards::RevealCard.call(Rewards::Card.find_by!(campaign: campaign))
+    payout = Rewards::ManagePayout.reserve!(card.wallet, actor: @admin)
+    pay = { action: "pay", paid_on: @day, reference: "HANDOFF-123" }
+    handoff = { action: "handoff", next_operator_id: next_operator.id, confirm_handoff: "1" }
+
+    sign_in next_operator
+    post admin_rewards_payouts_path, params: { wallet_id: card.wallet_id }
+    assert_match /assigned to another operator/, flash[:alert]
+    get admin_rewards_payouts_path
+    assert_select "#payout-#{payout.id} summary", count: 0
+    patch admin_rewards_payout_path(payout), params: { reward_payout: pay }
+    assert_match /assigned to another operator/, flash[:alert]
+    patch admin_rewards_payout_path(payout), params: { reward_payout: handoff }
+    assert_match /assigned to another operator/, flash[:alert]
+
+    sign_out next_operator
+    sign_in @admin
+    patch admin_rewards_payout_path(payout), params: { reward_payout: handoff }
+    assert_match /pending/, flash[:alert]
+    patch admin_rewards_payout_path(payout), params: { reward_payout: { action: "hold" } }
+    get admin_rewards_payouts_path
+    assert_select "#payout-#{payout.id} summary", text: "Hand off payout"
+    patch admin_rewards_payout_path(payout), params: { reward_payout: handoff.except(:confirm_handoff) }
+    assert_match /Verify the transfer status/, flash[:alert]
+    patch admin_rewards_payout_path(payout), params: { reward_payout: handoff }
+    assert_equal next_operator.id, payout.reload.current_operator_id
+    assert_equal @admin.id, payout.reserved_by_id
+    audit = Rewards::Audit.find_by!(subject_type: "Rewards::Payout", subject_id: payout.id, action: "handoff")
+    assert_equal @admin.id, audit.actor_id
+    assert_equal next_operator.id, audit.details["operator_id"]
+    patch admin_rewards_payout_path(payout), params: { reward_payout: { action: "resume" } }
+    assert_match /assigned to another operator/, flash[:alert]
+
+    sign_out @admin
+    sign_in next_operator
+    patch admin_rewards_payout_path(payout), params: { reward_payout: { action: "resume" } }
+    patch admin_rewards_payout_path(payout), params: { reward_payout: pay }
+    assert_equal "paid", payout.reload.status
+    assert_equal next_operator.id, payout.paid_by_id
+    assert_equal 1, card.wallet.ledger_entries.where(payout_id: payout.id).count
+  end
+
+  test "participant cannot read or reveal another wallet and guardian student view is blocked" do
+    campaign = make_campaign(triggers: { "first_login" => { "limit" => "day" } })
+    Rewards::CaptureEvent.login(@user)
+    RewardEventJob.perform_now(@student.id)
+    card = Rewards::Card.find_by!(campaign: campaign)
+    guardian_user = users(:one)
+    guardian = participants(:one)
+    guardian_user.update_columns(role: User.roles.fetch("participant"))
+    guardian.update_columns(participant_type: "guardian", institute_id: @institute.id)
+    guardian_user.update_columns(institute_id: @institute.id)
+    @student.update_columns(participant_type: "student")
+    GuardianStudentLink.create!(guardian_participant: guardian, student_participant: @student)
+
+    sign_in guardian_user
+    get participant_portal_available_rewards_path
+    assert_response :success
+    assert_nil response.parsed_body.fetch("card_id")
+    get participant_portal_rewards_path(open_card: card.id)
+    assert_select "[data-scratch-card-open-ticket-value]", count: 0
+    post participant_portal_reveal_reward_card_path(card, format: :json)
+    assert_response :not_found
+    sign_in guardian_user
+    post participant_portal_reveal_reward_card_path(card), headers: { "Accept" => "text/vnd.turbo-stream.html" }
+    assert_response :not_found
+    sign_in guardian_user
+    post participant_portal_switch_to_student_view_path(@student)
+    assert_redirected_to participant_portal_root_path
+    get participant_portal_rewards_path
+    assert_response :forbidden
+    get participant_portal_available_rewards_path
+    assert_response :forbidden
+    post participant_portal_reveal_reward_card_path(card, format: :json)
+    assert_response :forbidden
+    post participant_portal_reveal_reward_card_path(card), headers: { "Accept" => "text/vnd.turbo-stream.html" }
+    assert_response :forbidden
+    assert_nil card.reload.scratched_at
+  end
+
+  private
+
+  def make_campaign(triggers:, assignment_ids: [], kind: "money", amount: 12_050)
+    version = Rewards::Model.new.save_version!(name: "Test model", status: "active", description: "", actor: @admin,
+      outcomes: [ { "kind" => kind, "weight" => 10_000, "minimum" => amount, "maximum" => amount, "category" => "Private award" } ])
+    campaign = Rewards::Campaign.new
+    campaign.save_version!({ name: "Scratch test campaign", status: "active", rules: "Earn through eligible activity.", description: "",
+      starts_on: @day, ends_on: @day + 7, institute_ids: [ @institute.id ], assignment_ids: assignment_ids,
+      model_version_id: version.id, triggers: triggers }, actor: @admin)
+    campaign
+  end
+
+  def make_assignment
+    question = @institute.questions.create!(title: "Complete today's activity?", question_type: "short_answer", required: true, active: true)
+    assignment = @institute.assignments.create!(title: "Rewards assignment", start_date: @day - 1, end_date: @day + 7,
+      assignment_type: "individual", active: true)
+    assignment.assignment_participants.create!(participant: @student)
+    assignment.assignment_questions.create!(question: question, order_number: 1)
+    [ assignment, question ]
+  end
+end

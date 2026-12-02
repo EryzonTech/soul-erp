@@ -918,6 +918,7 @@
       }
     </style>
 
+    <%= stylesheet_link_tag "participant_reward_notice" %>
     <%= yield :styles %>
     
     <script>
@@ -949,6 +950,15 @@
             <%= link_to participant_portal_root_path, class: "nav-link #{'active' if active_link?('dashboard')}" do %>
               <i class="bi bi-speedometer2"></i>
               <span>Dashboard</span>
+            <% end %>
+
+            <% unless viewing_as_student? %>
+              <%= link_to participant_portal_rewards_path, class: "nav-link #{'active' if active_link?('rewards')}" do %>
+                <i class="bi bi-gift"></i>
+                <span>Scratch &amp; Win
+                  <span id="participant-reward-nav-status"><%= render "participant_portal/rewards/navigation_status" %></span>
+                </span>
+              <% end %>
             <% end %>
 
             <%= link_to participant_portal_training_programs_path, class: "nav-link #{'active' if active_link?('training_programs')}" do %>
@@ -1173,6 +1183,11 @@
 
         <!-- Content -->
         <div class="content-wrapper">
+          <% reward_event_id = flash[:earned_reward_event_id] %>
+          <% flash.delete(:earned_reward_event_id) if reward_event_id %>
+          <% unless viewing_as_student? %>
+            <%= render "participant_portal/rewards/availability_notice", earned_card_id: earned_reward_card_id(reward_event_id) %>
+          <% end %>
           <%= render "shared/flash" %>
           <%= yield %>
         </div>

@@ -1,0 +1,82 @@
+module ParticipantPortal
+  class RewardsController < BaseController
+    before_action :require_own_reward_view
+    before_action :load_wallet, except: :available
+
+    def show
+      requested_card_id = Integer(params[:open_card].to_s, exception: false)
+      @card_to_open = cards.available.find_by(id: requested_card_id) if requested_card_id
+      load_dashboard
+      @highlight = cards.where.not(scratched_at: nil).find_by(id: params[:revealed]) if params[:revealed].present?
+      respond_to do |format|
+        format.html
+        format.turbo_stream do
+          render turbo_stream: turbo_stream.update("participant-rewards-dashboard", partial: "dashboard")
+        end
+      end
+    end
+
+    def available
+      card_id = latest_available_reward_id
+      render json: { card_id: card_id, scratch_url: card_id && participant_portal_rewards_path(open_card: card_id, anchor: "reward-card-list") }
+    end
+
+    def reveal
+      card = ::Rewards::RevealCard.call(cards.find(params[:id]))
+      respond_to do |format|
+        format.turbo_stream do
+          @revealed_card = card
+          load_dashboard
+        end
+        format.html do
+          if card.status == "expired"
+            redirect_to participant_portal_rewards_path, alert: "This card has expired.", status: :see_other
+          else
+            redirect_to participant_portal_rewards_path(revealed: card.id, anchor: "reward-result"), status: :see_other
+          end
+        end
+        format.json do
+          if card.status == "expired"
+            render json: { status: "expired" }, status: :gone
+          else
+            render json: { status: "scratched", outcome: card.outcome_type, amount: card.amount, category: card.category }
+          end
+        end
+      end
+    end
+
+    private
+
+    def load_dashboard
+      @cash_balance, @coin_balance, @available_cash = @wallet&.balance_snapshot || [ 0, 0, 0 ]
+      ordered_cards = cards.includes(:campaign_version)
+      if @card_to_open
+        ordered_cards = ordered_cards.order(Arel.sql("(reward_cards.id = #{@card_to_open.id.to_i}) DESC"))
+      end
+      @cards = ordered_cards.order(Arel.sql("(scratched_at IS NULL AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)) DESC"), id: :desc)
+        .page(@card_to_open ? 1 : params[:card_page]).per(8)
+      @entries = ::Rewards::CURRENCIES.index_with do |currency|
+        ledger.where(currency: currency).includes(card: :campaign_version, payout: { allocations: { ledger_entry: { card: :campaign_version } } })
+          .order(id: :desc).page(params["#{currency}_page"]).per(10)
+      end
+    end
+
+    def cards
+      @wallet ? @wallet.cards : ::Rewards::Card.none
+    end
+
+    def ledger
+      @wallet ? @wallet.ledger_entries : ::Rewards::LedgerEntry.none
+    end
+
+    def require_own_reward_view
+      return head :forbidden if viewing_as_student?
+
+      response.headers["Cache-Control"] = "no-store"
+    end
+
+    def load_wallet
+      @wallet = ::Rewards::Wallet.for_participant(own_participant)
+    end
+  end
+end

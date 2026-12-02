@@ -1,0 +1,3 @@
+<%= turbo_stream.update "participant-rewards-dashboard", partial: "dashboard" %>
+<%= turbo_stream.update "participant-reward-nav-status", partial: "navigation_status" %>
+<%= turbo_stream.update "scratch-dialog-result", partial: "reveal_result", locals: { card: @revealed_card, in_dialog: true } %>

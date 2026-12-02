@@ -20,7 +20,7 @@ Rails.application.routes.draw do
   # Custom session routes
   devise_scope :user do
     get "login" => "devise/sessions#new", as: :new_user_session
-    post "login" => "devise/sessions#create", as: :user_session
+    post "login" => "sessions#create", as: :user_session
     delete "logout" => "devise/sessions#destroy", as: :destroy_user_session
   end
 
@@ -301,12 +301,16 @@ Rails.application.routes.draw do
       resources :assignments do
         member do
           get :take_assignment
+          post :start
           post :submit
         end
       end
       resources :responses, only: [ :index, :show ]
       resource :profile, only: [ :show ]
       get "my_student/:student_id", to: "profiles#student_info", as: :student_info
+      get "rewards", to: "rewards#show", as: :rewards
+      get "rewards/available", to: "rewards#available", as: :available_rewards
+      post "rewards/cards/:id/reveal", to: "rewards#reveal", as: :reveal_reward_card
 
       # Guardian student-view switcher
       post "student_view/:student_id", to: "student_views#switch", as: :switch_to_student_view

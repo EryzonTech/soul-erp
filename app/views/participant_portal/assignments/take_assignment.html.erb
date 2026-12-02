@@ -91,7 +91,7 @@
                     </div>
                   <% end %>
 
-                  <% existing_resp = @existing_responses[question.id] %>
+                  <% existing_resp = @existing_responses&.fetch(question.id, nil) %>
                   <% current_val = @responses&.dig(question.id.to_s, "answer") || existing_resp&.answer %>
 
                   <% case question.question_type %>
