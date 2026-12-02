@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_09_25_062544) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_02_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -388,6 +388,183 @@ ActiveRecord::Schema[8.0].define(version: 2026_09_25_062544) do
     t.datetime "updated_at", null: false
   end
 
+  create_table "reward_audits", force: :cascade do |t|
+    t.bigint "actor_id", null: false
+    t.string "subject_type", null: false
+    t.bigint "subject_id", null: false
+    t.string "action", null: false
+    t.jsonb "details", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.index ["subject_type", "subject_id", "created_at"], name: "idx_on_subject_type_subject_id_created_at_ca1aad48d1"
+  end
+
+  create_table "reward_campaign_versions", force: :cascade do |t|
+    t.bigint "campaign_id", null: false
+    t.bigint "model_version_id"
+    t.string "name", null: false
+    t.string "status", null: false
+    t.text "description", null: false
+    t.text "rules", null: false
+    t.bigint "institute_ids", default: [], null: false, array: true
+    t.bigint "assignment_ids", default: [], null: false, array: true
+    t.date "starts_on"
+    t.date "ends_on"
+    t.date "reveal_by"
+    t.integer "daily_cap"
+    t.jsonb "triggers", default: {}, null: false
+    t.jsonb "calendar", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.index ["campaign_id", "created_at", "id"], name: "reward_campaign_versions_by_time"
+    t.index ["institute_ids"], name: "index_reward_campaign_versions_on_institute_ids", using: :gin
+    t.index ["model_version_id"], name: "index_reward_campaign_versions_on_model_version_id"
+  end
+
+  create_table "reward_campaigns", force: :cascade do |t|
+    t.string "name", null: false
+    t.string "status", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+  end
+
+  create_table "reward_cards", force: :cascade do |t|
+    t.bigint "wallet_id", null: false
+    t.bigint "event_id", null: false
+    t.bigint "campaign_id", null: false
+    t.bigint "campaign_version_id", null: false
+    t.bigint "model_version_id", null: false
+    t.bigint "assignment_id"
+    t.string "assignment_name"
+    t.date "issued_on", null: false
+    t.datetime "expires_at"
+    t.datetime "scratched_at"
+    t.string "outcome_type", null: false
+    t.string "category"
+    t.bigint "amount", null: false
+    t.string "trigger_keys", null: false, array: true
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["campaign_id", "event_id"], name: "index_reward_cards_on_campaign_id_and_event_id", unique: true
+    t.index ["campaign_id"], name: "index_reward_cards_on_campaign_id"
+    t.index ["campaign_version_id"], name: "index_reward_cards_on_campaign_version_id"
+    t.index ["event_id"], name: "index_reward_cards_on_event_id"
+    t.index ["model_version_id"], name: "index_reward_cards_on_model_version_id"
+    t.index ["wallet_id", "campaign_id", "assignment_id"], name: "reward_cards_for_assignment_limit"
+    t.index ["wallet_id", "campaign_id", "issued_on"], name: "reward_cards_for_daily_limit"
+    t.index ["wallet_id"], name: "index_reward_cards_on_wallet_id"
+    t.check_constraint "outcome_type::text = 'better_luck'::text AND amount = 0 OR (outcome_type::text = ANY (ARRAY['money'::character varying, 'coins'::character varying]::text[])) AND amount > 0", name: "reward_cards_valid_outcome"
+  end
+
+  create_table "reward_events", force: :cascade do |t|
+    t.bigint "participant_id", null: false
+    t.bigint "institute_id", null: false
+    t.string "kind", null: false
+    t.string "source_key", null: false
+    t.bigint "assignment_id"
+    t.string "assignment_name"
+    t.date "source_date"
+    t.date "occurred_on", null: false
+    t.datetime "occurred_at", null: false
+    t.datetime "processed_at"
+    t.boolean "first_login", default: false, null: false
+    t.bigint "question_ids", default: [], null: false, array: true
+    t.index ["participant_id", "id"], name: "reward_pending_events_by_participant", where: "(processed_at IS NULL)"
+    t.index ["participant_id", "institute_id", "occurred_on", "id"], name: "reward_events_by_participant_day"
+    t.index ["participant_id", "institute_id", "occurred_on"], name: "reward_events_one_first_login", unique: true, where: "first_login"
+    t.index ["participant_id", "kind", "source_key"], name: "reward_events_unique_source", unique: true
+    t.index ["processed_at", "id"], name: "reward_events_pending", where: "(processed_at IS NULL)"
+  end
+
+  create_table "reward_ledger_entries", force: :cascade do |t|
+    t.bigint "wallet_id", null: false
+    t.bigint "card_id"
+    t.bigint "payout_id"
+    t.string "currency", null: false
+    t.bigint "amount", null: false
+    t.datetime "created_at", null: false
+    t.index ["card_id"], name: "index_reward_ledger_entries_on_card_id", unique: true
+    t.index ["currency", "created_at"], name: "index_reward_ledger_entries_on_currency_and_created_at"
+    t.index ["payout_id"], name: "index_reward_ledger_entries_on_payout_id", unique: true
+    t.index ["wallet_id", "currency", "created_at"], name: "idx_on_wallet_id_currency_created_at_7141a1ac8c"
+    t.index ["wallet_id"], name: "index_reward_ledger_entries_on_wallet_id"
+    t.check_constraint "card_id IS NOT NULL AND payout_id IS NULL AND amount > 0 AND (currency::text = ANY (ARRAY['money'::character varying, 'coins'::character varying]::text[])) OR payout_id IS NOT NULL AND card_id IS NULL AND amount < 0 AND currency::text = 'money'::text", name: "reward_ledger_entries_valid_transaction"
+  end
+
+  create_table "reward_matches", force: :cascade do |t|
+    t.bigint "event_id", null: false
+    t.bigint "campaign_version_id", null: false
+    t.bigint "model_version_id", null: false
+    t.bigint "institute_id", null: false
+    t.index ["campaign_version_id"], name: "index_reward_matches_on_campaign_version_id"
+    t.index ["event_id", "campaign_version_id"], name: "index_reward_matches_on_event_id_and_campaign_version_id", unique: true
+    t.index ["event_id"], name: "index_reward_matches_on_event_id"
+    t.index ["institute_id", "campaign_version_id"], name: "index_reward_matches_on_institute_id_and_campaign_version_id"
+    t.index ["model_version_id"], name: "index_reward_matches_on_model_version_id"
+  end
+
+  create_table "reward_model_versions", force: :cascade do |t|
+    t.bigint "model_id", null: false
+    t.string "name", null: false
+    t.text "description", null: false
+    t.jsonb "outcomes", null: false
+    t.string "status", null: false
+    t.datetime "created_at", null: false
+    t.index ["model_id"], name: "index_reward_model_versions_on_model_id"
+  end
+
+  create_table "reward_models", force: :cascade do |t|
+    t.string "name", null: false
+    t.string "status", null: false
+    t.string "template_code"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["template_code"], name: "index_reward_models_on_template_code", unique: true
+  end
+
+  create_table "reward_payout_allocations", force: :cascade do |t|
+    t.bigint "payout_id", null: false
+    t.bigint "ledger_entry_id", null: false
+    t.index ["ledger_entry_id"], name: "index_reward_payout_allocations_on_ledger_entry_id"
+    t.index ["payout_id", "ledger_entry_id"], name: "idx_on_payout_id_ledger_entry_id_1ab0550e90", unique: true
+    t.index ["payout_id"], name: "index_reward_payout_allocations_on_payout_id"
+  end
+
+  create_table "reward_payouts", force: :cascade do |t|
+    t.bigint "wallet_id", null: false
+    t.bigint "amount", null: false
+    t.string "status", null: false
+    t.date "paid_on"
+    t.string "reference"
+    t.text "remarks"
+    t.bigint "reserved_by_id", null: false
+    t.bigint "paid_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.bigint "operator_id"
+    t.index "lower((reference)::text)", name: "reward_payouts_unique_paid_reference", unique: true, where: "((status)::text = 'paid'::text)"
+    t.index ["status", "created_at"], name: "index_reward_payouts_on_status_and_created_at"
+    t.index ["wallet_id"], name: "index_reward_payouts_on_wallet_id"
+    t.index ["wallet_id"], name: "reward_payouts_one_open_per_wallet", unique: true, where: "((status)::text = ANY ((ARRAY['pending'::character varying, 'on_hold'::character varying])::text[]))"
+    t.check_constraint "amount > 0 AND (status::text = ANY (ARRAY['pending'::character varying, 'on_hold'::character varying, 'paid'::character varying, 'cancelled'::character varying]::text[]))", name: "reward_payouts_valid_state"
+    t.check_constraint "status::text <> 'paid'::text OR paid_on IS NOT NULL AND paid_by_id IS NOT NULL AND reference IS NOT NULL AND btrim(reference::text) <> ''::text", name: "reward_payouts_paid_details"
+  end
+
+  create_table "reward_settings", force: :cascade do |t|
+    t.string "key", null: false
+    t.bigint "amount", null: false
+    t.index ["key"], name: "index_reward_settings_on_key", unique: true
+    t.check_constraint "amount > 0", name: "reward_settings_positive_amount"
+  end
+
+  create_table "reward_wallets", force: :cascade do |t|
+    t.bigint "participant_id", null: false
+    t.bigint "institute_id", null: false
+    t.string "participant_name", null: false
+    t.string "institute_name", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["institute_id", "participant_id"], name: "index_reward_wallets_on_institute_id_and_participant_id", unique: true
+  end
+
   create_table "sections", force: :cascade do |t|
     t.string "name"
     t.string "code"
@@ -698,6 +875,23 @@ ActiveRecord::Schema[8.0].define(version: 2026_09_25_062544) do
   add_foreign_key "questions", "institutes"
   add_foreign_key "questions", "participants"
   add_foreign_key "questions", "question_categories"
+  add_foreign_key "reward_campaign_versions", "reward_campaigns", column: "campaign_id"
+  add_foreign_key "reward_campaign_versions", "reward_model_versions", column: "model_version_id"
+  add_foreign_key "reward_cards", "reward_campaign_versions", column: "campaign_version_id"
+  add_foreign_key "reward_cards", "reward_campaigns", column: "campaign_id"
+  add_foreign_key "reward_cards", "reward_events", column: "event_id"
+  add_foreign_key "reward_cards", "reward_model_versions", column: "model_version_id"
+  add_foreign_key "reward_cards", "reward_wallets", column: "wallet_id"
+  add_foreign_key "reward_ledger_entries", "reward_cards", column: "card_id"
+  add_foreign_key "reward_ledger_entries", "reward_payouts", column: "payout_id"
+  add_foreign_key "reward_ledger_entries", "reward_wallets", column: "wallet_id"
+  add_foreign_key "reward_matches", "reward_campaign_versions", column: "campaign_version_id"
+  add_foreign_key "reward_matches", "reward_events", column: "event_id"
+  add_foreign_key "reward_matches", "reward_model_versions", column: "model_version_id"
+  add_foreign_key "reward_model_versions", "reward_models", column: "model_id"
+  add_foreign_key "reward_payout_allocations", "reward_ledger_entries", column: "ledger_entry_id"
+  add_foreign_key "reward_payout_allocations", "reward_payouts", column: "payout_id"
+  add_foreign_key "reward_payouts", "reward_wallets", column: "wallet_id"
   add_foreign_key "sections", "institutes"
   add_foreign_key "solid_queue_blocked_executions", "solid_queue_jobs", column: "job_id", on_delete: :cascade
   add_foreign_key "solid_queue_claimed_executions", "solid_queue_jobs", column: "job_id", on_delete: :cascade
