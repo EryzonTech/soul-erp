@@ -10,9 +10,9 @@ module Rewards
       where(key: THRESHOLD_KEY).pick(:amount) || DEFAULT_THRESHOLD
     end
 
-    def self.with_configuration_lock
+    def self.with_configuration_lock(**transaction_options)
       setting = find_by(key: THRESHOLD_KEY) || create_or_find_by!(key: THRESHOLD_KEY) { |row| row.amount = DEFAULT_THRESHOLD }
-      setting.with_lock { yield setting }
+      setting.with_lock(**transaction_options) { yield setting }
     end
 
     def self.change_threshold!(amount, actor:)

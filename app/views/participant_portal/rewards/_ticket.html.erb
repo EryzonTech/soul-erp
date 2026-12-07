@@ -1,5 +1,5 @@
 <% available = status == "available" %>
-<article id="<%= dom_id(card) %>" class="scratch-ticket" data-status="<%= status %>" data-tone="<%= tone %>">
+<article id="<%= dom_id(card) %>" class="scratch-ticket" data-card-id="<%= card.id %>" data-status="<%= status %>" data-tone="<%= tone %>">
   <header class="scratch-ticket-heading">
     <span class="scratch-ticket-icon"><i class="bi bi-ticket-perforated" aria-hidden="true"></i></span>
     <span class="scratch-ticket-status"><%= status.humanize %></span>

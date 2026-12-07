@@ -1,0 +1,23 @@
+<% if group[:id] %>
+  <div class="reward-picker-group" data-reward-options-group="<%= group[:id] %>" role="group" aria-label="<%= group[:label] %>">
+    <div class="reward-picker-group-heading">
+      <strong data-reward-options-group-label><%= group[:label] %></strong>
+      <label>
+        <input type="checkbox" class="form-check-input" data-reward-options-select-all
+          aria-label="Select all assignments for <%= group[:label] %>" disabled>
+        <span>Select all</span>
+      </label>
+    </div>
+    <div data-reward-options-group-items>
+<% end %>
+<% group[:options].each do |id, text, starts_on, ends_on, active| %>
+  <label>
+    <%= check_box_tag name, id, selected_ids.include?(id), id: nil, class: "form-check-input",
+      data: { reward_options_item: true, starts_on: starts_on, ends_on: ends_on, assignment_active: active } %>
+    <span><%= text %></span>
+  </label>
+<% end %>
+<% if group[:id] %>
+    </div>
+  </div>
+<% end %>

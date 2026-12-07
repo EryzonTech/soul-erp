@@ -1,25 +1,117 @@
 import { Controller } from "@hotwired/stimulus"
 
+const optionSelector = "[data-reward-options-item]"
+const selectAllSelector = "[data-reward-options-select-all]"
+const groupSelector = "[data-reward-options-group]"
+
 export default class extends Controller {
-  static targets = ["institutes", "assignments", "questions", "error"]
-  static values = { url: String }
+  static targets = ["institutes", "assignments", "questions", "error", "trigger", "triggerChoice",
+    "calendarRow", "calendarRows", "calendarTemplate", "calendarChoice", "overlapWarning", "campaignStart", "campaignEnd"]
+  static values = { url: String, today: String }
 
   connect() {
-    this.element.querySelectorAll("[aria-controls^='reward-settings-']").forEach(toggle => this.syncTrigger(toggle))
+    this.syncTriggerChoices()
+    this.syncChoices(this.calendarChoiceTarget, this.calendarRowTargets)
+    for (const picker of [this.institutesTarget, this.assignmentsTarget, this.questionsTarget]) this.syncBulkSelections(picker)
+    if (this.hasOverlapWarningTarget) this.overlapWarningTarget.focus()
   }
 
   disconnect() {
     this.request?.abort()
   }
 
-  toggleTrigger({ currentTarget }) {
-    this.syncTrigger(currentTarget)
+  addTrigger() {
+    const trigger = this.triggerTargets.find(fieldset => fieldset.dataset.key === this.triggerChoiceTarget.value)
+    if (!trigger) return
+
+    trigger.hidden = false
+    trigger.disabled = false
+    this.syncTriggerChoices()
+    trigger.querySelector("select").focus()
   }
 
-  syncTrigger(toggle) {
-    const settings = document.getElementById(toggle.getAttribute("aria-controls"))
-    settings.hidden = !toggle.checked
-    settings.disabled = !toggle.checked
+  removeTrigger({ currentTarget }) {
+    const trigger = currentTarget.closest("fieldset")
+    trigger.hidden = true
+    trigger.disabled = true
+    this.syncTriggerChoices()
+    this.triggerChoiceTarget.focus()
+  }
+
+  syncTriggerChoices() {
+    this.syncChoices(this.triggerChoiceTarget, this.triggerTargets.filter(trigger => !trigger.hidden))
+  }
+
+  addCalendarOverride() {
+    const day = this.calendarChoiceTarget.value
+    if (!day) return
+
+    const row = this.calendarTemplateTarget.content.firstElementChild.cloneNode(true)
+    const model = row.querySelector("select")
+    const label = row.querySelector("label")
+    row.dataset.key = day
+    model.id = `calendar-day-${day}`
+    model.name = `reward_campaign[calendar][${day}]`
+    label.htmlFor = model.id
+    label.textContent = `Day ${day}`
+    row.querySelector("button").setAttribute("aria-label", `Remove day ${day} override`)
+
+    const nextRow = this.calendarRowTargets.find(existing => Number(existing.dataset.key) > Number(day))
+    this.calendarRowsTarget.insertBefore(row, nextRow ?? null)
+    this.syncChoices(this.calendarChoiceTarget, this.calendarRowTargets)
+    model.focus()
+  }
+
+  removeCalendarOverride({ currentTarget }) {
+    currentTarget.closest(".reward-calendar-override").remove()
+    this.syncChoices(this.calendarChoiceTarget, this.calendarRowTargets)
+    this.calendarChoiceTarget.focus()
+  }
+
+  syncChoices(choice, rows) {
+    const usedKeys = new Set(rows.map(row => row.dataset.key))
+    for (const option of choice.options) {
+      option.disabled = usedKeys.has(option.value)
+      option.hidden = option.disabled
+    }
+    choice.value = ""
+    choice.disabled = !Array.from(choice.options).some(option => option.value && !option.disabled)
+  }
+
+  changePicker({ currentTarget: picker, target: input }) {
+    if (input.matches(selectAllSelector)) {
+      for (const option of this.bulkOptions(picker, input)) option.checked = input.checked
+    } else if (!input.matches(optionSelector)) {
+      return
+    }
+
+    this.syncBulkSelections(picker)
+    if (picker !== this.questionsTarget) this.refresh()
+  }
+
+  syncBulkSelections(picker) {
+    for (const control of picker.querySelectorAll(selectAllSelector)) {
+      const options = this.bulkOptions(picker, control)
+      const selected = options.filter(option => option.checked).length
+      control.disabled = options.length === 0
+      control.checked = options.length > 0 && selected === options.length
+      control.indeterminate = selected > 0 && !control.checked
+    }
+  }
+
+  syncAssignmentBulk() {
+    this.syncBulkSelections(this.assignmentsTarget)
+  }
+
+  bulkOptions(picker, control) {
+    const scope = control.closest(groupSelector) || picker
+    const options = Array.from(scope.querySelectorAll(optionSelector))
+    if (picker !== this.assignmentsTarget) return options
+
+    const endsOn = this.campaignEndTarget.value
+    const cutoff = [this.todayValue, this.campaignStartTarget.value, endsOn].sort().at(-1)
+    return options.filter(option => option.dataset.assignmentActive === "true" && option.dataset.endsOn >= cutoff &&
+      (!endsOn || option.dataset.startsOn <= endsOn))
   }
 
   async refresh() {
@@ -30,21 +122,24 @@ export default class extends Controller {
     this.assignmentsTarget.setAttribute("aria-busy", "true")
     this.questionsTarget.setAttribute("aria-busy", "true")
 
-    const url = new URL(this.urlValue, window.location.origin)
     const instituteIds = this.selectedIds(this.institutesTarget)
     const assignmentIds = this.selectedIds(this.assignmentsTarget)
-    instituteIds.forEach(id => url.searchParams.append("institute_ids[]", id))
-    assignmentIds.forEach(id => url.searchParams.append("assignment_ids[]", id))
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content
 
     try {
-      const response = await fetch(url, { signal: request.signal, headers: { Accept: "application/json" } })
+      const response = await fetch(this.urlValue, {
+        method: "POST",
+        signal: request.signal,
+        headers: { Accept: "application/json", "Content-Type": "application/json", "X-CSRF-Token": csrfToken || "" },
+        body: JSON.stringify({ institute_ids: instituteIds, assignment_ids: assignmentIds })
+      })
       if (!response.ok) throw new Error("Unable to load reward options")
       const { assignments, questions } = await response.json()
       if (request.signal.aborted) return
 
       this.updateOptions(this.assignmentsTarget, assignments, instituteIds.length ?
         "There are no assignments for these institutes." : "Choose an institute to see its assignments.")
-      this.updateOptions(this.questionsTarget, questions, this.selectedIds(this.assignmentsTarget).length ?
+      this.updateOptions(this.questionsTarget, [{ options: questions }], this.selectedIds(this.assignmentsTarget).length ?
         "There are no questions for these assignments." : "Link an assignment to see its questions.")
     } catch (error) {
       if (error.name !== "AbortError") this.errorTarget.hidden = false
@@ -57,29 +152,50 @@ export default class extends Controller {
   }
 
   selectedIds(picker) {
-    return Array.from(picker.querySelectorAll("input:checked"), input => input.value)
+    return Array.from(picker.querySelectorAll(`${optionSelector}:checked`), input => input.value)
   }
 
-  updateOptions(picker, options, emptyMessage) {
+  updateOptions(picker, groups, emptyMessage) {
     const selected = new Set(this.selectedIds(picker))
     const list = picker.querySelector("[data-reward-options-list]")
     const empty = picker.querySelector("[data-reward-options-empty]")
-    const template = picker.querySelector("template")
-    const focusedValue = document.activeElement?.closest("fieldset") === picker ? document.activeElement.value : null
+    const focused = list.contains(document.activeElement) ? document.activeElement : null
+    const focusedGroup = focused?.matches(selectAllSelector) ? focused.closest(groupSelector)?.dataset.rewardOptionsGroup : null
+    const itemTemplate = picker.querySelector("[data-reward-options-item-template]")
+    const groupTemplate = picker.querySelector("[data-reward-options-group-template]")
     const scrollTop = list.scrollTop
     let restoreFocus
-    const items = options.map(([id, title]) => {
-      const item = template.content.firstElementChild.cloneNode(true)
-      const input = item.querySelector("input")
-      input.value = String(id)
-      input.checked = selected.has(input.value)
-      if (input.value === focusedValue) restoreFocus = input
-      item.querySelector("span").textContent = title
-      return item
+    const items = groups.flatMap(({ id, label, options }) => {
+      const optionItems = options.map(([optionId, title, startsOn, endsOn, active]) => {
+        const item = itemTemplate.content.firstElementChild.cloneNode(true)
+        const input = item.querySelector(optionSelector)
+        input.value = String(optionId)
+        input.checked = selected.has(input.value)
+        if (groupTemplate) {
+          input.dataset.startsOn = startsOn
+          input.dataset.endsOn = endsOn
+          input.dataset.assignmentActive = active
+        }
+        if (focused?.matches(optionSelector) && focused.value === input.value) restoreFocus = input
+        item.querySelector("span").textContent = title
+        return item
+      })
+      if (!groupTemplate) return optionItems
+
+      const group = groupTemplate.content.firstElementChild.cloneNode(true)
+      group.dataset.rewardOptionsGroup = String(id)
+      group.setAttribute("aria-label", label)
+      group.querySelector("[data-reward-options-group-label]").textContent = label
+      const selectAll = group.querySelector(selectAllSelector)
+      selectAll.setAttribute("aria-label", `Select all assignments for ${label}`)
+      if (group.dataset.rewardOptionsGroup === focusedGroup) restoreFocus = selectAll
+      group.querySelector("[data-reward-options-group-items]").append(...optionItems)
+      return group
     })
     empty.textContent = emptyMessage
     empty.hidden = items.length > 0
     list.replaceChildren(...items, empty)
+    this.syncBulkSelections(picker)
     list.scrollTop = scrollTop
     restoreFocus?.focus({ preventScroll: true })
   }

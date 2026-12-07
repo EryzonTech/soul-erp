@@ -6,9 +6,9 @@
   gap: .75rem;
   margin-bottom: 1rem;
   padding: .8rem;
-  border: 1px solid #e2d3fc;
+  border: 1px solid #d9c0f5;
   border-radius: .9rem;
-  background: #f5eeff;
+  background: linear-gradient(120deg, #fff4e7, #f5e8ff 58%);
   color: #241443;
 }
 .reward-earned-notice[data-live="true"] {
@@ -26,8 +26,8 @@
   width: 2.75rem;
   height: 2.75rem;
   border-radius: .7rem;
-  background: #5629af;
-  color: #fff;
+  background: #ffdc7f;
+  color: #48235d;
   font-size: 1.25rem;
 }
 .reward-earned-copy { display: grid; flex: 1 1 12rem; line-height: 1.35; }
@@ -49,3 +49,17 @@
 .reward-earned-actions button { background: transparent; color: #45228a; }
 .reward-earned-actions button:hover { border-color: #d8c5f6; }
 .reward-earned-actions :focus-visible { outline: 2px solid #5629af; outline-offset: 2px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .reward-earned-notice:not([hidden]) { animation: reward-notice-arrive .24s ease-out both; }
+  .reward-earned-notice:not([hidden]) .reward-earned-icon { animation: reward-ticket-flip .36s ease-out both; }
+}
+@keyframes reward-notice-arrive {
+  from { opacity: 0; transform: translateY(.65rem); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes reward-ticket-flip {
+  from { transform: rotateY(-85deg) rotate(-12deg); }
+  70% { transform: rotate(8deg); }
+  to { transform: none; }
+}

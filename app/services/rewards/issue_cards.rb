@@ -45,18 +45,20 @@ module Rewards
 
     def issue_for(event, participant, deadline:)
       issued = false
+      today = ZONE.today
+      assignment_scope = { today: today, date: event.assignment_id ? event.source_date : event.occurred_on, assignment_id: event.assignment_id }
       possible = CampaignVersion.for_institute(event.institute_id).where(status: "active")
         .where("created_at <= ? AND starts_on <= ? AND ends_on >= ?", event.occurred_at, event.occurred_on, event.occurred_on)
       Campaign.active.where(id: possible.select(:campaign_id)).order(:id).lock.each do |campaign|
         check_request_budget!(deadline)
         current = campaign.current_version
-        next unless current&.covers?(ZONE.today) && current.institute_ids.include?(event.institute_id)
-        next unless in_live_scope?(current, event, participant)
+        next unless current&.covers?(today) && current.institute_ids.include?(event.institute_id)
+        next unless current.in_assignment_scope?(participant, **assignment_scope)
 
         version = campaign.versions.where("created_at <= ?", event.occurred_at).order(created_at: :desc, id: :desc).first
         next unless version&.covers?(event.occurred_on) && version.institute_ids.include?(event.institute_id)
         next if event.source_date && !event.source_date.between?(version.starts_on, version.ends_on)
-        next unless version.id == current.id || in_live_scope?(version, event, participant)
+        next unless version.id == current.id || version.in_assignment_scope?(participant, **assignment_scope)
 
         rules = matched_rules(version, event)
         next if rules.empty?
@@ -71,32 +73,6 @@ module Rewards
         issued = true if card
       end
       issued
-    end
-
-    def in_live_scope?(version, event, participant)
-      assignments = version.live_assignments.to_a
-      return false unless assignments.size == version.assignment_ids.size
-      cutoff = assignments.map { |assignment| assignment.end_date.to_date }.min
-      return false if cutoff && ZONE.today > cutoff
-
-      if event.assignment_id
-        assignment = assignments.find { |candidate| candidate.id == event.assignment_id }
-        visible_assignment?(assignment, participant, event.source_date)
-      else
-        assignments.empty? || assignments.any? { |assignment| visible_assignment?(assignment, participant, event.occurred_on) }
-      end
-    end
-
-    def visible_assignment?(assignment, participant, date)
-      return false unless assignment&.active? && date.between?(assignment.start_date.to_date, assignment.end_date.to_date)
-      return false unless assignment.institute_id == participant.institute_id
-
-      if assignment.assignment_type == "individual"
-        assignment.assignment_participants.exists?(participant_id: participant.id)
-      else
-      section = participant.section
-      section&.institute_id == participant.institute_id && assignment.assignment_sections.exists?(section_id: section.id)
-      end
     end
 
     def matched_rules(version, event)

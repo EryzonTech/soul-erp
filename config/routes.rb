@@ -109,10 +109,11 @@ Rails.application.routes.draw do
         root "campaigns#index"
         resources :campaigns, except: [ :show, :destroy ] do
           post :duplicate, on: :member
-          get :options, on: :collection
+          match :options, via: [ :get, :post ], on: :collection
         end
         resources :models, except: [ :show, :destroy ] do
           post :duplicate, on: :member
+          post :install_templates, on: :collection
           match :preview, via: [ :post, :patch ], on: :collection
         end
         resource :reports, only: :show

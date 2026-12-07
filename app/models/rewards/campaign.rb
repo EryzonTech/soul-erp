@@ -14,7 +14,7 @@ module Rewards
     end
 
     def save_version!(attributes, actor:, expected_version_id: nil)
-      Setting.with_configuration_lock do
+      Setting.with_configuration_lock(requires_new: block_given?) do
         if persisted?
           lock!
           current_id = current_version&.id
@@ -25,6 +25,8 @@ module Rewards
         update!(name: version.name, status: version.status)
         version.campaign = self
         version.save!
+        # The admin overlap check can abort this revision while the configuration lock is held.
+        yield version if block_given? && version.status == "active"
         action = previous_status.nil? ? "create" : (status == previous_status ? "edit" : status)
         Audit.record!(actor: actor, subject: self, action: action, details: { version_id: version.id })
         version

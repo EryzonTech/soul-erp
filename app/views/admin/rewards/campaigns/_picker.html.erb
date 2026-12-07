@@ -1,18 +1,26 @@
-<fieldset class="reward-picker" data-rewards-options-target="<%= target %>">
+<% groups = local_assigns.fetch(:groups) { [{ options: options }] } %>
+<% selected_ids = Array(selected).to_set %>
+<fieldset class="reward-picker" data-rewards-options-target="<%= target %>" data-action="change->rewards-options#changePicker">
   <legend class="form-label"><%= label %></legend>
+  <label class="reward-picker-select-all">
+    <input type="checkbox" class="form-check-input" data-reward-options-select-all disabled>
+    <span><%= select_all %></span>
+  </label>
   <div class="reward-picker-list" data-reward-options-list>
-    <% options.each do |id, text| %>
-      <label>
-        <%= check_box_tag name, id, Array(selected).include?(id), id: nil, class: "form-check-input" %>
-        <span><%= text %></span>
-      </label>
+    <% groups.each do |group| %>
+      <%= render "picker_group", group: group, name: name, selected_ids: selected_ids %>
     <% end %>
-    <p class="reward-picker-empty" data-reward-options-empty <%= "hidden" if options.any? %>><%= empty %></p>
+    <p class="reward-picker-empty" data-reward-options-empty <%= "hidden" if groups.any? { |group| group[:options].any? } %>><%= empty %></p>
   </div>
-  <template>
+  <template data-reward-options-item-template>
     <label>
-      <%= check_box_tag name, "", false, id: nil, class: "form-check-input" %>
+      <%= check_box_tag name, "", false, id: nil, class: "form-check-input", data: { reward_options_item: true } %>
       <span></span>
     </label>
   </template>
+  <% if local_assigns.key?(:groups) %>
+    <template data-reward-options-group-template>
+      <%= render "picker_group", group: { id: "", label: "", options: [] }, name: name, selected_ids: selected_ids %>
+    </template>
+  <% end %>
 </fieldset>

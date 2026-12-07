@@ -1,10 +1,12 @@
 .participant-rewards {
-  --scratch-ink: #241443;
+  --scratch-ink: #2b1458;
   --scratch-muted: #625473;
-  --scratch-purple: #5629af;
+  --scratch-purple: #5729bb;
   --scratch-border: #e8e0f5;
-  --scratch-mint: #c8f8df;
-  --scratch-gold: #ffdf86;
+  --scratch-mint: #a7f3d2;
+  --scratch-gold: #ffdc7f;
+  --scratch-coral: #ff8dbc;
+  --scratch-paper: #fff9f4;
   width: min(100%, 80rem);
   margin-inline: auto;
   padding-block: .25rem 2rem;
@@ -32,11 +34,11 @@
   overflow: hidden;
   border-radius: 1.6rem;
   color: #fff;
-  background: radial-gradient(ellipse at 100% 100%, #c044cb 0, transparent 52%),
-    linear-gradient(120deg, #301458 4%, #532890 56%, #7335c4 100%);
+  background: radial-gradient(ellipse at 100% 100%, #bd3cb6, transparent 55%),
+    linear-gradient(112deg, #2b1458 13%, #49218b 55%, #7439d4 100%);
   box-shadow: 0 .65rem 1.8rem rgb(58 30 103 / 18%);
 }
-.scratch-hero-copy { position: relative; z-index: 1; max-width: 77%; }
+.scratch-hero-copy { position: relative; z-index: 1; max-width: 67%; }
 .scratch-hero h1 {
   margin: 0;
   color: #fff;
@@ -56,24 +58,38 @@
   display: inline-flex;
   align-items: center;
   gap: .45rem;
-  min-height: 2.7rem;
+  min-height: 2.75rem;
   margin-top: 1.15rem;
   padding: .52rem .95rem;
   border-radius: .7rem;
   color: #2f1654;
-  background: #fff2ad;
+  background: var(--scratch-gold);
   font-weight: 750;
   font-size: .9rem;
   text-decoration: none;
 }
-.scratch-hero-link:hover { color: #2f1654; background: #ffdf86; }
+.scratch-hero-link:hover { color: #2f1654; background: #ffecb7; }
 .scratch-hero-link:focus-visible { outline-color: #fff; }
+
+.scratch-earning-rules {
+  scroll-margin-top: calc(var(--header-height, 70px) + 1rem);
+  padding: .85rem 1rem;
+  border: 1px solid var(--scratch-border);
+  border-radius: .85rem;
+  background: #fff;
+}
+.scratch-earning-rules summary { color: var(--scratch-purple); font-weight: 700; cursor: pointer; }
+.scratch-earning-rules[open] summary { margin-bottom: .65rem; }
+.scratch-earning-rules article + article { border-top: 1px solid var(--scratch-border); margin-top: 1rem; padding-top: 1rem; }
+.scratch-earning-rules h2 { margin: 0 0 .25rem; font-size: 1rem; font-weight: 750; }
+.scratch-earning-rules article > :last-child { margin-bottom: 0; }
+.scratch-earning-dates, .scratch-earning-limit { color: var(--scratch-muted); font-size: .875rem; }
+.scratch-earning-copy { max-width: 65ch; overflow-wrap: anywhere; white-space: pre-line; }
 
 .scratch-hero-art {
   position: absolute;
-  inset: 0 0 0 55%;
+  inset: 0 0 0 52%;
   pointer-events: none;
-  animation: scratch-art-arrive .8s cubic-bezier(.18,.8,.3,1) both;
 }
 .scratch-hero-orbit {
   position: absolute;
@@ -88,6 +104,8 @@
 }
 .scratch-hero-ticket {
   position: absolute;
+  display: grid;
+  place-items: center;
   top: 50%;
   left: 51%;
   width: clamp(7rem, 14vw, 12rem);
@@ -96,21 +114,27 @@
   clip-path: polygon(0 0, 100% 0, 100% 43%, 94% 47%, 94% 53%, 100% 57%, 100% 100%, 0 100%, 0 57%, 6% 53%, 6% 47%, 0 43%);
 }
 .scratch-hero-ticket-back {
-  background: #fa8dd0;
-  transform: translate(-62%, -48%) rotate(-25deg);
+  color: #6c2756;
+  background: linear-gradient(145deg, #ffbed9, var(--scratch-coral));
+  transform: translate(-79%, -53%) rotate(-29deg);
+}
+.scratch-hero-ticket-back i { font-size: clamp(1rem, 2.5vw, 2.35rem); }
+.scratch-hero-ticket-middle {
+  background: repeating-linear-gradient(135deg, #a9f4d9 0 6px, #c2f7e5 6px 12px);
+  transform: translate(-49%, -62%) rotate(-9deg);
 }
 .scratch-hero-ticket-front {
-  display: grid;
-  place-items: center;
-  color: #5b2a8c;
-  background: linear-gradient(152deg, #fff5ab, #ffa155);
-  transform: translate(-43%, -44%) rotate(12deg);
+  color: #67341d;
+  background: linear-gradient(142deg, #ffeec5, var(--scratch-gold) 56%, #ffac91);
+  transform: translate(-29%, -35%) rotate(17deg);
+  transition: transform .22s ease-out;
 }
+.scratch-hero:has(.scratch-hero-link:is(:hover, :focus-visible)) .scratch-hero-ticket-front { transform: translate(-29%, -43%) rotate(12deg); }
 .scratch-hero-ticket-front::before {
   content: "";
   position: absolute;
   inset: .35rem;
-  border: 1px dashed rgb(91 42 140 / 50%);
+  border: 1px dashed rgb(103 52 29 / 62%);
   border-radius: .65rem;
 }
 .scratch-hero-ticket-front i { font-size: clamp(1.6rem, 4vw, 3.25rem); }
@@ -121,11 +145,6 @@
   color: #fff5a4;
   font-size: clamp(1rem, 3vw, 2.25rem);
 }
-@keyframes scratch-art-arrive {
-  from { transform: translateY(.85rem) rotate(-8deg); opacity: 0; }
-  to { transform: none; opacity: 1; }
-}
-
 .scratch-balances {
   display: grid;
   grid-template-rows: repeat(2, minmax(0, 1fr));
@@ -140,10 +159,15 @@
   gap: .45rem;
   min-width: 0;
   padding: .95rem clamp(.8rem, 1.7vw, 1.4rem);
+  border: 1px solid rgb(43 20 88 / 10%);
   border-radius: 1.25rem;
 }
-.scratch-balance-cash { background: var(--scratch-mint); color: #134735; }
-.scratch-balance-coins { background: var(--scratch-gold); color: #52320b; }
+.scratch-balance-cash { background: linear-gradient(125deg, #e8fff4, var(--scratch-mint)); color: #134735; }
+.scratch-balance-coins { background: linear-gradient(125deg, #fff5db, var(--scratch-gold)); color: #52320b; }
+.scratch-balance.is-updated { animation: scratch-wallet-highlight .65s ease-out; }
+@keyframes scratch-wallet-highlight {
+  35% { box-shadow: 0 0 0 .3rem rgb(110 67 190 / 25%); transform: translateY(-2px); }
+}
 .scratch-balance dt {
   display: flex;
   flex-wrap: wrap;
@@ -225,6 +249,10 @@
   background: #fff;
   box-shadow: 0 .2rem .85rem rgb(49 21 84 / 6%);
 }
+.scratch-ticket[data-status="available"] {
+  border-color: var(--foil-base);
+  box-shadow: 0 .28rem 0 var(--ticket-stroke), 0 .7rem 1.5rem rgb(49 21 84 / 9%);
+}
 [data-tone="coral"]:is(.scratch-ticket, .scratch-dialog) {
   --ticket-ink: #8a2648;
   --ticket-tint: #ffe5ef;
@@ -252,6 +280,9 @@
   background: var(--ticket-tint);
   border-radius: 1.13rem 1.13rem 0 0;
 }
+.scratch-ticket[data-status="available"] .scratch-ticket-heading {
+  background: linear-gradient(133deg, var(--ticket-tint), var(--foil-base));
+}
 .scratch-ticket-icon {
   display: grid;
   place-items: center;
@@ -275,6 +306,20 @@
   padding: .92rem;
   border-top: 1px dashed var(--ticket-stroke);
 }
+.scratch-ticket[data-status="available"] .scratch-ticket-body::before,
+.scratch-ticket[data-status="available"] .scratch-ticket-body::after {
+  position: absolute;
+  top: -.36rem;
+  width: .66rem;
+  height: .66rem;
+  border: 1px solid var(--ticket-stroke);
+  border-radius: 50%;
+  background: var(--scratch-paper);
+  content: "";
+  pointer-events: none;
+}
+.scratch-ticket-body::before { inset-inline-start: -.34rem; }
+.scratch-ticket-body::after { inset-inline-end: -.34rem; }
 .scratch-card-open, .scratch-ticket-result {
   min-width: 0;
   display: grid;
@@ -287,7 +332,8 @@
   align-content: center;
   gap: .35rem;
   border: 1px dashed var(--ticket-ink);
-  background: linear-gradient(155deg, var(--ticket-tint) 10%, var(--foil-base));
+  background: repeating-linear-gradient(135deg, transparent 0 8px, rgb(255 255 255 / 34%) 8px 9px),
+    linear-gradient(150deg, var(--foil-base), var(--ticket-tint) 38%, #fff6dc 51%, var(--foil-base));
   color: var(--ticket-ink);
   font-weight: 750;
 }
@@ -296,6 +342,7 @@
 
 html:has(.scratch-dialog[open]) { overflow: hidden; }
 .scratch-dialog {
+  --dialog-entry-offset: .65rem;
   width: min(29rem, calc(100% - 2rem));
   max-width: none;
   max-height: calc(100dvh - 2rem);
@@ -305,9 +352,14 @@ html:has(.scratch-dialog[open]) { overflow: hidden; }
   overscroll-behavior: contain;
   border: 1px solid var(--ticket-stroke);
   border-radius: 1.45rem;
-  background: #fff;
+  background: linear-gradient(180deg, var(--ticket-tint), #fff 34%);
   color: var(--scratch-ink);
   box-shadow: 0 1.25rem 4rem rgb(36 20 67 / 24%);
+}
+.scratch-dialog[open] { animation: scratch-dialog-open .22s cubic-bezier(.2, .75, .3, 1); }
+@keyframes scratch-dialog-open {
+  from { clip-path: inset(var(--dialog-entry-offset) -4rem -4rem round 1.45rem); }
+  to { clip-path: inset(-4rem round 1.45rem); }
 }
 .scratch-dialog::backdrop { background: rgb(28 16 49 / 65%); }
 .scratch-dialog-header { display: flex; justify-content: space-between; align-items: start; gap: .75rem; }
@@ -344,6 +396,33 @@ html:has(.scratch-dialog[open]) { overflow: hidden; }
   cursor: crosshair;
   transition: opacity .24s ease-out;
 }
+.scratch-foil::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 34%, rgb(255 255 255 / 62%) 50%, transparent 66%);
+  opacity: 0;
+  content: "";
+  pointer-events: none;
+}
+.scratch-dialog[open]:not(.has-stroke, .is-revealing) .scratch-foil::after {
+  animation: scratch-foil-shine .48s .12s ease-out both;
+}
+@keyframes scratch-foil-shine {
+  from { opacity: 0; transform: translateX(-78%); }
+  25%, 65% { opacity: .85; }
+  to { opacity: 0; transform: translateX(78%); }
+}
+.scratch-flecks { position: absolute; inset: 0; pointer-events: none; }
+.scratch-flecks span {
+  position: absolute;
+  width: .3rem;
+  height: .3rem;
+  border-radius: .08rem;
+  background: #fff9d5;
+  box-shadow: 0 0 .24rem var(--ticket-ink);
+  opacity: 0;
+}
+.scratch-flecks span:nth-child(2n) { background: var(--foil-base); }
 .scratch-dialog.is-revealing canvas {
   opacity: 0;
   pointer-events: none;
@@ -351,7 +430,7 @@ html:has(.scratch-dialog[open]) { overflow: hidden; }
 .scratch-progress {
   display: block;
   width: 100%;
-  height: .3rem;
+  height: .44rem;
   margin: .7rem 0 .45rem;
   appearance: none;
   border: 0;
@@ -361,10 +440,26 @@ html:has(.scratch-dialog[open]) { overflow: hidden; }
   background: var(--ticket-tint);
 }
 .scratch-progress::-webkit-progress-bar { background: var(--ticket-tint); }
-.scratch-progress::-webkit-progress-value { border-radius: 99rem; background: var(--ticket-ink); transition: width .16s ease-out; }
-.scratch-progress::-moz-progress-bar { border-radius: 99rem; background: var(--ticket-ink); }
+.scratch-progress::-webkit-progress-value {
+  border-radius: 99rem;
+  background: linear-gradient(90deg, var(--ticket-ink), #9a4cd3);
+  transition: width .16s ease-out;
+}
+.scratch-progress::-moz-progress-bar { border-radius: 99rem; background: linear-gradient(90deg, var(--ticket-ink), #9a4cd3); }
 .scratch-reveal-status { margin: .6rem 0 .25rem; color: var(--ticket-ink); font-size: .88rem; }
 .scratch-reveal-status:empty { margin: 0; }
+.scratch-dialog.is-revealing .scratch-reveal-status::before {
+  display: inline-block;
+  width: .8em;
+  height: .8em;
+  margin-inline-end: .45em;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  content: "";
+  animation: scratch-loading .7s linear infinite;
+}
+@keyframes scratch-loading { to { transform: rotate(360deg); } }
 .scratch-reveal-button {
   width: 100%;
   min-height: 2.75rem;
@@ -410,10 +505,12 @@ html:has(.scratch-dialog[open]) { overflow: hidden; }
   border-radius: 1.2rem;
   color: var(--receipt-ink);
   background: var(--receipt);
-  animation: scratch-receipt .42s cubic-bezier(.2,.85,.25,1.2) both;
 }
-.scratch-result[data-outcome="coins"] { --receipt-ink: #5a3508; --receipt: #ffedaf; }
+.scratch-result[data-fresh-reveal] { animation: scratch-receipt .38s cubic-bezier(.2, .85, .25, 1.12) both; }
+.scratch-result[data-outcome="money"] { --receipt: linear-gradient(145deg, #effff8, #b6f5d9); }
+.scratch-result[data-outcome="coins"] { --receipt-ink: #5a3508; --receipt: linear-gradient(145deg, #fff7de, #ffdc7f); }
 .scratch-result[data-outcome="better_luck"], .scratch-result[data-outcome="expired"] { --receipt-ink: #54377f; --receipt: #f2eafa; }
+.scratch-result[data-fresh-reveal][data-outcome="better_luck"] { animation: scratch-better-luck .26s ease-out both; }
 .scratch-dialog .scratch-result {
   flex-direction: column;
   justify-content: center;
@@ -434,27 +531,40 @@ html:has(.scratch-dialog[open]) { overflow: hidden; }
 }
 .scratch-result-copy { min-width: 0; z-index: 1; }
 .scratch-result strong { display: block; font-size: clamp(1.2rem, 3vw, 1.7rem); line-height: 1.15; overflow-wrap: anywhere; }
+.scratch-dialog .scratch-result:is([data-outcome="money"], [data-outcome="coins"]) strong {
+  font-size: clamp(1.8rem, 7vw, 2.65rem);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.035em;
+}
 .scratch-result p { margin: .25rem 0 0; font-size: .85rem; overflow-wrap: anywhere; }
-.scratch-confetti { position: absolute; inset: 0; pointer-events: none; }
+.scratch-confetti { position: absolute; inset: 0; perspective: 16rem; pointer-events: none; }
 .scratch-confetti span {
   --flight-x: 7rem;
   --flight-y: -2.6rem;
-  --spark-color: #a862ed;
+  --spark-color: #1a9d74;
   position: absolute;
-  top: 50%;
-  right: clamp(1rem, 21%, 11rem);
+  top: 42%;
+  left: 50%;
   width: .47rem;
   height: .8rem;
   background: var(--spark-color);
   border-radius: .15rem;
   opacity: 0;
-  animation: scratch-burst .9s cubic-bezier(.12,.6,.42,1) both;
+  animation: scratch-burst .75s cubic-bezier(.12, .6, .42, 1) both;
 }
-.scratch-confetti span:nth-child(2n) { --flight-x: -6rem; --flight-y: 1.75rem; --spark-color: #ec67b6; }
-.scratch-confetti span:nth-child(3n) { --flight-x: 4.1rem; --flight-y: 2.3rem; --spark-color: #f8ae37; }
+.scratch-confetti span:nth-child(2n) { --flight-x: -6rem; --flight-y: 1.75rem; --spark-color: #6fdcb6; }
+.scratch-confetti span:nth-child(3n) { --flight-x: 4.1rem; --flight-y: 2.3rem; --spark-color: #4781ce; }
 .scratch-confetti span:nth-child(4n) { --flight-x: -4rem; --flight-y: -2.35rem; --spark-color: #36ab7b; }
-.scratch-confetti span:nth-child(5n) { --flight-x: 2.3rem; --flight-y: -.4rem; --spark-color: #5741cf; }
+.scratch-confetti span:nth-child(5n) { --flight-x: 2.3rem; --flight-y: -.4rem; --spark-color: #7c57cc; }
 .scratch-confetti span:nth-child(n+6) { animation-delay: .09s; transform: rotate(45deg); }
+.scratch-result[data-outcome="coins"] .scratch-confetti span {
+  width: .64rem;
+  height: .64rem;
+  border: 1px solid #b16a10;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #fff1a5, #efa321);
+  animation-name: scratch-coin-flutter;
+}
 @keyframes scratch-receipt {
   from { opacity: 0; transform: translateY(.3rem) scale(.98); }
   to { opacity: 1; transform: none; }
@@ -463,6 +573,14 @@ html:has(.scratch-dialog[open]) { overflow: hidden; }
   10% { opacity: 1; }
   65% { opacity: .9; }
   to { opacity: 0; transform: translate(var(--flight-x), var(--flight-y)) rotate(145deg); }
+}
+@keyframes scratch-coin-flutter {
+  15%, 60% { opacity: 1; }
+  to { opacity: 0; transform: translate(var(--flight-x), var(--flight-y)) rotate(35deg) rotateY(480deg); }
+}
+@keyframes scratch-better-luck {
+  from { opacity: .45; }
+  to { opacity: 1; }
 }
 .scratch-empty, .scratch-history {
   overflow: hidden;
@@ -555,6 +673,7 @@ html:has(.scratch-dialog[open]) { overflow: hidden; }
   .scratch-hero { min-height: 12.5rem; }
   .scratch-history-grid { grid-template-columns: 1fr; }
   .scratch-dialog {
+    --dialog-entry-offset: 1.1rem;
     inset: auto 0 0;
     width: 100%;
     max-height: calc(100dvh - 1rem);
@@ -564,7 +683,7 @@ html:has(.scratch-dialog[open]) { overflow: hidden; }
 }
 @media (max-width: 420px) {
   .scratch-hero { border-radius: 1.25rem; }
-  .scratch-hero-copy { max-width: 72%; }
+  .scratch-hero-copy { max-width: 62%; }
   .scratch-hero-art { left: 58%; }
   .scratch-balance { padding: .75rem; }
   .scratch-balance dt { gap: .35rem; font-size: .78rem; }
@@ -575,7 +694,15 @@ html:has(.scratch-dialog[open]) { overflow: hidden; }
   .scratch-balance dt { align-items: flex-start; flex-direction: column; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .scratch-hero-art, .scratch-result, .scratch-confetti span { animation: none; }
-  .scratch-foil canvas { transition: none; }
+  .scratch-dialog[open],
+  .scratch-dialog[open]:not(.has-stroke, .is-revealing) .scratch-foil::after,
+  .scratch-dialog.is-revealing .scratch-reveal-status::before,
+  .scratch-balance.is-updated,
+  .scratch-result[data-fresh-reveal],
+  .scratch-result[data-fresh-reveal][data-outcome="better_luck"],
+  .scratch-confetti span,
+  .scratch-result[data-outcome="coins"] .scratch-confetti span { animation: none; }
+  .scratch-flecks { display: none; }
+  .scratch-hero-ticket-front, .scratch-foil canvas { transition: none; }
   .scratch-progress::-webkit-progress-value { transition: none; }
 }

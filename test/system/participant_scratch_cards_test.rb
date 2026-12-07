@@ -34,12 +34,13 @@ class ParticipantScratchCardsTest < ApplicationSystemTestCase
     short_progress = scratch_progress
     assert_operator short_progress, :>, 0
     assert_operator short_progress, :<, 35
+    assert_selector ".scratch-flecks span[style]", visible: :all
     3.times { stroke(:mouse, [ [ 0.15, 0.18 ], [ 0.43, 0.18 ] ]) }
     assert_in_delta short_progress, scratch_progress, 1
     assert_nil card.reload.scratched_at
 
     finish_scratch(:mouse)
-    assert_selector ".scratch-dialog[open] [data-outcome='money']", text: "₹120.50 cash"
+    assert_selector ".scratch-dialog[open] [data-fresh-reveal][data-outcome='money']", text: "₹120.50 cash"
     assert_current_path participant_portal_rewards_path
     assert_selector ".scratch-balance-cash dd", text: "₹120.50"
     assert_selector ".scratch-history[data-currency='money'] .scratch-history-list", text: "Scratch card reward"
@@ -49,15 +50,19 @@ class ParticipantScratchCardsTest < ApplicationSystemTestCase
     find(".scratch-dialog-close").click
     assert_no_selector "dialog[open]"
     assert_selector ".scratch-ticket[data-status='scratched'] h3:focus"
+    assert_selector ".scratch-balance-cash.is-updated"
+    assert_no_selector ".scratch-balance-coins.is-updated"
   end
 
   test "touch strokes open the mobile sheet and reveal coins" do
     card = issue_card("coins", 25)
     page.driver.browser.execute_cdp("Emulation.setDeviceMetricsOverride", width: 400, height: 850, deviceScaleFactor: 1, mobile: true)
-    open_card
-    assert_selector ".scratch-dialog[open]"
+    visit participant_portal_rewards_path
+    click_link "Scratch a card"
+    assert_selector ".scratch-dialog[open]" do |dialog|
+      page.evaluate_script("Math.abs(innerHeight - arguments[0].getBoundingClientRect().bottom) <= 1", dialog)
+    end
     assert_equal "none", page.evaluate_script("getComputedStyle(document.querySelector('.scratch-foil canvas')).touchAction")
-    assert_in_delta 0, page.evaluate_script("innerHeight - document.querySelector('dialog').getBoundingClientRect().bottom"), 1
 
     stroke(:touch, [ [ 0.15, 0.18 ], [ 0.8, 0.18 ] ])
     assert_operator scratch_progress, :>, 0
@@ -65,9 +70,13 @@ class ParticipantScratchCardsTest < ApplicationSystemTestCase
     finish_scratch(:touch)
 
     assert_selector ".scratch-dialog[open] [data-outcome='coins']", text: "25 coins"
+    assert_equal "scratch-coin-flutter", page.evaluate_script("getComputedStyle(document.querySelector('.scratch-confetti span')).animationName")
     assert_selector ".scratch-balance-coins dd", text: "25"
     assert_selector ".scratch-history[data-currency='coins'] .scratch-history-list", text: "Scratch card reward"
     assert_equal [ 0, 25, 0 ], card.wallet.balance_snapshot
+    find(".scratch-dialog-close").click
+    assert_selector ".scratch-balance-coins.is-updated"
+    assert_selector ".scratch-hero-link:focus", text: "How to earn"
   end
 
   test "the keyboard reveal can retry a failed request and Better Luck creates no credit" do
@@ -77,6 +86,7 @@ class ParticipantScratchCardsTest < ApplicationSystemTestCase
     opener = find_button("Scratch card", exact: true)
     opener.send_keys(:enter)
     assert_selector "dialog[open]"
+    assert_equal "none", page.evaluate_script("getComputedStyle(document.querySelector('dialog')).animationName")
     find(".scratch-dialog-close").send_keys(:escape)
     assert_no_selector "dialog[open]"
     assert_selector ".scratch-card-open:focus"
@@ -92,7 +102,19 @@ class ParticipantScratchCardsTest < ApplicationSystemTestCase
     assert_selector ".scratch-reveal-status", text: "Try again."
     assert_nil card.reload.scratched_at
 
+    page.execute_script(<<~JS)
+      document.querySelector('dialog form').addEventListener('turbo:before-fetch-request', (event) => {
+        event.preventDefault()
+        window.resumeScratchReveal = event.detail.resume
+      }, { once: true })
+    JS
     find_button("Reveal without scratching").send_keys(:enter)
+    assert_selector ".scratch-dialog.is-revealing .scratch-reveal-status", text: "Revealing your reward"
+    assert_selector "dialog[open]" do
+      page.evaluate_script("typeof window.resumeScratchReveal === 'function'")
+    end
+    assert_nil card.reload.scratched_at
+    page.execute_script("window.resumeScratchReveal()")
     assert_selector ".scratch-dialog[open] [data-outcome='better_luck']", text: "Better Luck Next Time"
     assert_equal "none", page.evaluate_script("getComputedStyle(document.querySelector('#scratch-dialog-result .scratch-result')).animationName")
     assert_no_selector ".scratch-dialog .scratch-confetti"
@@ -133,10 +155,13 @@ class ParticipantScratchCardsTest < ApplicationSystemTestCase
     end
     assert_no_selector ".reward-earned-notice"
     assert_selector ".scratch-empty", text: "No scratch cards yet"
+    click_link "How to earn"
+    assert_selector ".scratch-earning-rules[open] li", text: "Present or late attendance"
     program.attendances.create!(participant: @student, date: @day, status: "present", marked_by: @admin)
     RewardEventJob.perform_now(@student.id)
 
     assert_selector ".reward-earned-notice", text: "You earned a scratch card!"
+    assert_equal "reward-ticket-flip", page.evaluate_script("getComputedStyle(document.querySelector('.reward-earned-icon')).animationName")
     assert_selector ".scratch-ticket[data-status='available']"
     assert_no_selector "dialog[open]"
     click_link "Scratch now"

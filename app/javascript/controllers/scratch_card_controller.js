@@ -2,14 +2,20 @@ import { Controller } from "@hotwired/stimulus"
 
 const BRUSH_RADIUS = 28
 const FOILS = {
-  violet: ["#c591f6", "#f7e3ff", "#d9c1ff", "#aebdff", "#291749"],
-  coral: ["#ff9dbf", "#ffe1eb", "#ffccad", "#ffc1d8", "#562139"],
-  teal: ["#87eace", "#e4fff1", "#c7edff", "#93e1cb", "#143c35"]
+  violet: ["#b196ff", "#fff3f9", "#f4b9ef", "#b2c8ff", "#291749"],
+  coral: ["#ff8db7", "#fff0ea", "#ffc483", "#ffc4e4", "#562139"],
+  teal: ["#73e7cf", "#efffee", "#b9efd7", "#9ddcff", "#143c35"]
 }
 
 export default class extends Controller {
-  static targets = ["opener", "dialog", "title", "form", "canvas", "progress", "status", "underlay", "button", "closeButton", "result"]
+  static targets = ["opener", "dialog", "title", "form", "canvas", "progress", "status", "underlay", "button", "closeButton", "result", "fleck"]
   static values = { openTicket: String }
+
+  initialize() {
+    this.reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)")
+    this.fleckIndex = 0
+    this.lastFleckAt = -Infinity
+  }
 
   openerTargetConnected(button) {
     if (typeof this.dialogTarget.showModal !== "function") return
@@ -28,13 +34,32 @@ export default class extends Controller {
     if (opener?.type === "button") this.open({ currentTarget: opener })
   }
 
-  open(event) {
+  openLatest(event) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+
+    const cardId = event.currentTarget.dataset.cardId
+    const opener = this.openerTargets.find(button => button.closest(".scratch-ticket").dataset.cardId === cardId)
+    if (opener?.type !== "button") return
+
+    event.preventDefault()
+    this.open({ currentTarget: opener }, { fromHero: true })
+  }
+
+  showEarningRules() {
+    const rules = this.element.querySelector("#scratch-earning-rules")
+    rules.open = true
+    rules.querySelector("summary").focus({ preventScroll: true })
+  }
+
+  open(event, { fromHero = false } = {}) {
     const opener = event.currentTarget
     if (opener.type !== "button" || this.dialogTarget.open) return
 
     const ticket = opener.closest(".scratch-ticket")
     this.openerId = ticket.id
+    this.fromHero = fromHero
     this.dialogTarget.dataset.tone = ticket.dataset.tone
+    this.dialogTarget.classList.remove("has-stroke")
     this.titleTarget.textContent = ticket.querySelector("h3").textContent
     this.formTarget.action = opener.form.action
     this.formTarget.hidden = false
@@ -47,6 +72,7 @@ export default class extends Controller {
   start(event) {
     if (this.submitting || this.pointerId != null || event.button !== 0) return
 
+    this.dialogTarget.classList.add("has-stroke")
     this.canvasTarget.setPointerCapture(event.pointerId)
     this.pointerId = event.pointerId
     this.lastPoint = this.point(event, this.canvasTarget.getBoundingClientRect())
@@ -82,6 +108,8 @@ export default class extends Controller {
     }
 
     this.stopDrawing()
+    this.balancesBeforeReveal = Object.fromEntries(Array.from(this.element.querySelectorAll("[data-wallet-currency]"), balance =>
+      [balance.dataset.walletCurrency, balance.dataset.balanceAmount]))
     this.setSubmitting(true, "Revealing your reward…")
   }
 
@@ -96,6 +124,12 @@ export default class extends Controller {
 
     this.setSubmitting(false)
     this.formTarget.hidden = true
+    if (result.hasAttribute("data-fresh-reveal")) {
+      const currency = result.dataset.outcome
+      const wallet = this.element.querySelector(`[data-wallet-currency="${currency}"]`)
+      const previousAmount = this.balancesBeforeReveal?.[currency]
+      if (wallet && previousAmount !== undefined && wallet.dataset.balanceAmount !== previousAmount) this.walletToHighlight = wallet
+    }
     result.focus()
   }
 
@@ -111,13 +145,16 @@ export default class extends Controller {
     if (this.dialogTarget.open) return
 
     this.stopDrawing()
+    this.fleckTargets.forEach(fleck => fleck.getAnimations?.().forEach(animation => animation.cancel()))
     if (this.hasResultTarget) this.resultTarget.remove()
+    this.walletToHighlight?.classList.add("is-updated")
+    this.walletToHighlight = null
     this.dispatch("closed")
     if (!this.openerId) return
 
     const ticket = document.getElementById(this.openerId)
     const opener = ticket?.querySelector(".scratch-card-open") || ticket?.querySelector("h3")
-    const focusTarget = opener || this.element.querySelector("#reward-card-list")
+    const focusTarget = (this.fromHero && this.element.querySelector(".scratch-hero-link")) || opener || this.element.querySelector("#reward-card-list")
     focusTarget?.focus({ preventScroll: true })
     this.openerId = null
   }
@@ -137,9 +174,31 @@ export default class extends Controller {
     this.measurementFrame ??= requestAnimationFrame(() => {
       this.measurementFrame = null
       const cleared = this.clearedPercentage()
+      if (cleared > this.progressTarget.value) this.emitFleck()
       this.progressTarget.value = cleared
       if (cleared >= this.progressTarget.max) this.buttonTarget.click()
     })
+  }
+
+  emitFleck() {
+    const now = performance.now()
+    if (this.reducedMotion.matches || now - this.lastFleckAt < 50) return
+
+    const flecks = this.fleckTargets
+    const fleck = flecks[this.fleckIndex]
+    if (!fleck?.animate) return
+
+    const [x, y] = this.lastPoint
+    fleck.style.left = `${100 * x / this.canvasTarget.width}%`
+    fleck.style.top = `${100 * y / this.canvasTarget.height}%`
+    const drift = this.fleckIndex % 2 === 0 ? -16 : 16
+    fleck.getAnimations().forEach(animation => animation.cancel())
+    fleck.animate([
+      { opacity: 1, transform: "translate(-50%, -50%) rotate(45deg)" },
+      { opacity: 0, transform: `translate(${drift}px, -22px) rotate(125deg) scale(.4)` }
+    ], { duration: 300, easing: "ease-out" })
+    this.lastFleckAt = now
+    this.fleckIndex = (this.fleckIndex + 1) % flecks.length
   }
 
   clearedPercentage() {

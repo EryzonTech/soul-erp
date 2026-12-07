@@ -64,10 +64,17 @@ export default class extends Controller {
       const badge = document.querySelector("[data-reward-ready]")
       if (badge) badge.hidden = !cardId
       if (cardId > this.latestValue && scratchUrl) {
+        const wasVisible = !this.noticeTarget.hidden
         this.latestValue = cardId
         this.linkTarget.href = scratchUrl
         this.noticeTarget.dataset.live = "true"
         this.noticeTarget.hidden = false
+        if (wasVisible) {
+          for (const animation of this.noticeTarget.getAnimations?.({ subtree: true }) || []) {
+            animation.currentTime = 0
+            animation.play()
+          }
+        }
         this.announcementTarget.textContent = "You earned a scratch card!"
         this.dashboardPending = true
         this.refreshDashboard()

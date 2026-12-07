@@ -3,6 +3,13 @@ module Admin
     class ModelsController < Admin::BaseController
       def index
         @models = ::Rewards::Model.order(:name, :id).page(params[:page]).per(30)
+        template_codes = ::Rewards::TemplateModels::WINNER_PERCENTAGES.keys
+        @templates_missing = ::Rewards::Model.where(template_code: template_codes).count < template_codes.size
+      end
+
+      def install_templates
+        ::Rewards::TemplateModels.install!(actor: current_user)
+        redirect_to admin_rewards_models_path, notice: "A–G templates are available in Reward models.", status: :see_other
       end
 
       def new

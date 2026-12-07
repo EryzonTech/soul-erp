@@ -82,6 +82,22 @@ module Rewards
       assert_not Card.exists?(campaign: campaign)
     end
 
+    test "submission overlap includes selected questions on the same assignment and shared boundary dates" do
+      assignment = linked_assignment
+      other_assignment = linked_assignment
+      question = @institute.questions.create!(title: "Overlap question", question_type: "short_answer", active: true)
+      assignment.assignment_questions.create!(question: question)
+      candidate = publish(assignment_ids: [ assignment.id ], ends_on: @day + 3,
+        triggers: { "assignment_submit" => { "limit" => "day" } }).current_version
+      shared = publish(assignment_ids: [ assignment.id ], starts_on: @day + 3,
+        triggers: { "selected_question" => { "limit" => "day", "question_ids" => [ question.id ] } }).current_version
+      publish(assignment_ids: [ other_assignment.id ], triggers: { "assignment_submit" => { "limit" => "day" } })
+      publish(assignment_ids: [ assignment.id ], triggers: { "assignment_start" => { "limit" => "day" } })
+      publish(assignment_ids: [ assignment.id ], starts_on: @day + 4, triggers: { "assignment_submit" => { "limit" => "day" } })
+
+      assert_equal [ shared.id ], candidate.potential_overlaps.map(&:id)
+    end
+
     test "cross-institute assignment links cannot be saved or used for rewards" do
       foreign_institute = institutes(:one)
       foreign_institute.update_columns(active: true)

@@ -94,7 +94,7 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
     assert_select "input[type='submit'][value='Save draft']"
     assert_select "details:not([open]) summary", text: "Advanced settings"
     assert_select 'input[type=checkbox][name="reward_campaign[institute_ids][]"][value=?]', @institute.id.to_s
-    assert_select "#reward-settings-first_login[disabled][hidden]"
+    assert_select "#reward-settings-first_login:not([disabled]):not([hidden])"
     post admin_rewards_campaigns_path, params: { campaign_status: "active", reward_campaign: {
       name: "Portal campaign", status: "draft", institute_ids: [ "", @institute.id ],
       starts_on: @day, ends_on: @day + 7, model_version_id: version.id,
@@ -159,7 +159,8 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
       get participant_portal_rewards_path(revealed: card.id)
       assert_response :success
       assert_select "#reward-result", text: /120\.50/
-      assert_select "#reward-result[role='status'][data-outcome='money'] .scratch-confetti[aria-hidden='true']"
+      assert_select "#reward-result[role='status'][data-outcome='money']:not([data-fresh-reveal])"
+      assert_select "#reward-result .scratch-confetti", count: 0
       assert_select ".scratch-history-list p", text: "Scratch card reward"
     end
   end
@@ -181,11 +182,12 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
       duplicate.save!
     end
 
-    2.times do
+    2.times do |attempt|
       post participant_portal_reveal_reward_card_path(card, card_page: 2), headers: stream_headers
       assert_response :success
       assert_equal "text/vnd.turbo-stream.html", response.media_type
       assert_select "turbo-stream[action='update'][target='scratch-dialog-result'] .scratch-result[data-outcome='money']", text: /120\.50/
+      assert_select ".scratch-result[data-fresh-reveal] .scratch-confetti[aria-hidden='true']", count: attempt.zero? ? 1 : 0
       assert_select "turbo-stream[action='update'][target='participant-rewards-dashboard'] .scratch-balance-cash dd", text: /120\.50/
       assert_select ".scratch-history-list p", text: "Scratch card reward"
       assert_select ".scratch-ticket[data-status='scratched']", count: 1
@@ -373,14 +375,15 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
     assert_select "th", text: /#{campaign.name}/
     get admin_rewards_payouts_path
     assert_response :success
-    assert_select "button", text: "Reserve full balance"
+    assert_select "button", text: "Reserve balance"
     post admin_rewards_payouts_path, params: { wallet_id: card.wallet_id }
     assert_response :see_other
     payout = Rewards::Payout.find_by!(wallet_id: card.wallet_id)
     assert_equal 12_050, payout.amount
     get admin_rewards_payouts_path
     assert_response :success
-    assert_select "#payout-#{payout.id} summary", text: "Manage payout"
+    assert_select "#payout-#{payout.id} input[type=submit][value='Record transfer']"
+    assert_select "#payout-#{payout.id} details:not([open]) > summary", text: "More actions"
     patch admin_rewards_payout_path(payout), params: { reward_payout: { action: "pay", paid_on: @day, reference: "TX-123", remarks: "=1+1 <ok>" } }
     assert_response :see_other
     assert_equal "paid", payout.reload.status
@@ -428,7 +431,8 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
     assert_match /pending/, flash[:alert]
     patch admin_rewards_payout_path(payout), params: { reward_payout: { action: "hold" } }
     get admin_rewards_payouts_path
-    assert_select "#payout-#{payout.id} summary", text: "Hand off payout"
+    assert_select "#payout-#{payout.id} h4", text: "Hand off payout"
+    assert_select "#payout-#{payout.id} input[type=submit][value='Resume payout']"
     patch admin_rewards_payout_path(payout), params: { reward_payout: handoff.except(:confirm_handoff) }
     assert_match /Verify the transfer status/, flash[:alert]
     patch admin_rewards_payout_path(payout), params: { reward_payout: handoff }
@@ -447,6 +451,118 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
     assert_equal "paid", payout.reload.status
     assert_equal next_operator.id, payout.paid_by_id
     assert_equal 1, card.wallet.ledger_entries.where(payout_id: payout.id).count
+  end
+
+  test "master admin installs missing templates without replacing an edited starter" do
+    starter = Rewards::Model.new(template_code: "A")
+    draft = starter.save_version!(name: "Renamed A", status: "draft", description: "Our prize mix", actor: @admin,
+      outcomes: [ { "kind" => "coins", "weight" => 10_000, "minimum" => 25, "maximum" => 25 } ])
+    sign_in users(:one)
+    assert_no_difference "Rewards::Model.count" do
+      post install_templates_admin_rewards_models_path
+      assert_response :redirect
+    end
+
+    sign_in @admin
+    get admin_rewards_models_path
+    assert_select "button", text: "Install A–G templates"
+    assert_difference [ "Rewards::Model.count", "Rewards::Audit.count" ], 6 do
+      post install_templates_admin_rewards_models_path
+      assert_redirected_to admin_rewards_models_path
+    end
+    assert_equal ("A".."G").to_a, Rewards::Model.where.not(template_code: nil).order(:template_code).pluck(:template_code)
+    assert_equal draft.id, starter.current_version.id
+    assert_equal "Renamed A", starter.reload.name
+    assert Rewards::Audit.exists?(actor_id: @admin.id, subject_id: Rewards::Model.find_by!(template_code: "G").id, subject_type: "Rewards::Model")
+    follow_redirect!
+    assert_select "button", text: "Install A–G templates", count: 0
+    assert_no_difference [ "Rewards::ModelVersion.count", "Rewards::Audit.count" ] do
+      post install_templates_admin_rewards_models_path
+    end
+  end
+
+  test "overlap confirmation follows the submitted form and matching campaign revisions" do
+    existing = make_campaign(name: "Existing campaign", triggers: { "first_login" => { "limit" => "day" } })
+    original = existing.current_version
+    attributes = { name: "Additional campaign", status: "draft", starts_on: @day, ends_on: @day + 7,
+      institute_ids: [ @institute.id ], model_version_id: original.model_version_id,
+      triggers: { timed_login: { enabled: "1", limit: "day", time: "00:00" } } }
+    sign_in @admin
+
+    assert_no_difference [ "Rewards::Campaign.count", "Rewards::CampaignVersion.count", "Rewards::Audit.count" ] do
+      post admin_rewards_campaigns_path, params: { campaign_status: "active", reward_campaign: attributes }
+      assert_response :unprocessable_entity
+      assert_select "[role=alert] li", text: "Existing campaign"
+      assert_select "form[action=?] button[name=confirm_overlap]", admin_rewards_campaigns_path
+    end
+    token = css_select("button[name=confirm_overlap]").sole["value"]
+    changed_attributes = attributes.merge(name: "Renamed campaign")
+    post admin_rewards_campaigns_path, params: { confirm_overlap: token, reward_campaign: changed_attributes }
+    assert_response :unprocessable_entity
+    token = css_select("button[name=confirm_overlap]").sole["value"]
+
+    existing.save_version!(original.attributes.slice(*Rewards::CampaignVersion::CONFIG_ATTRIBUTES).merge("name" => "Revised existing campaign"),
+      actor: @admin, expected_version_id: original.id)
+    post admin_rewards_campaigns_path, params: { confirm_overlap: token, reward_campaign: changed_attributes }
+    assert_response :unprocessable_entity
+    assert_select "[role=alert] li", text: "Revised existing campaign"
+    token = css_select("button[name=confirm_overlap]").sole["value"]
+
+    assert_difference "Rewards::Campaign.count" do
+      post admin_rewards_campaigns_path, params: { confirm_overlap: token, reward_campaign: changed_attributes }
+      assert_redirected_to admin_rewards_root_path
+    end
+    event = Rewards::CaptureEvent.login(@user)
+    RewardEventJob.perform_now(@student.id)
+    assert_equal [ "Renamed campaign", "Revised existing campaign" ], Rewards::Card.where(event: event).joins(:campaign_version)
+      .order("reward_campaign_versions.name").pluck("reward_campaign_versions.name")
+  end
+
+  test "participant can read current earning rules before receiving a card" do
+    assignment, = make_assignment
+    other_assignment = @institute.assignments.create!(title: "Unassigned", start_date: @day - 1, end_date: @day + 7,
+      assignment_type: "individual", active: true)
+    other_institute = institutes(:one)
+    other_institute.update_columns(active: true)
+    triggers = { "timed_login" => { "limit" => "day", "time" => "10:30" } }
+    campaign = make_campaign(name: "Local earning campaign", rules: "Check in each day.", triggers: triggers, assignment_ids: [ assignment.id ])
+    make_campaign(name: "Unassigned campaign", triggers: triggers, assignment_ids: [ other_assignment.id ])
+    make_campaign(name: "Other institute campaign", triggers: triggers, institute_ids: [ other_institute.id ])
+    make_campaign(name: "Future campaign", triggers: triggers, starts_on: @day + 1)
+    sign_in @user
+
+    get participant_portal_rewards_path
+    assert_select ".scratch-ticket", count: 0
+    assert_select ".scratch-earning-rules" do
+      assert_select "summary", text: "How to earn"
+      assert_select "h2", count: 1
+      assert_select "h2", text: campaign.name
+      assert_select "li", text: /10:30 IST.*once per day/m
+      assert_select "p", text: "Check in each day."
+    end
+  end
+
+  test "earning rules show selected-question triggers only for questions on accessible assignments" do
+    visible_assignment, visible_question = make_assignment
+    inaccessible_assignment = @institute.assignments.create!(title: "Unassigned questions", start_date: @day - 1,
+      end_date: @day + 7, assignment_type: "individual", active: true)
+    inaccessible_question = @institute.questions.create!(title: "Restricted question", question_type: "short_answer", active: true)
+    inaccessible_assignment.assignment_questions.create!(question: inaccessible_question)
+    assignments = [ visible_assignment.id, inaccessible_assignment.id ]
+    restricted = { "selected_question" => { "limit" => "day", "question_ids" => [ inaccessible_question.id ] } }
+    make_campaign(name: "Restricted question campaign", triggers: restricted, assignment_ids: assignments)
+    make_campaign(name: "Login and restricted question", triggers: restricted.merge("first_login" => { "limit" => "day" }), assignment_ids: assignments)
+    make_campaign(name: "Accessible question campaign", assignment_ids: assignments,
+      triggers: { "selected_question" => { "limit" => "day", "question_ids" => [ visible_question.id, inaccessible_question.id ] } })
+
+    sign_in @user
+    get participant_portal_rewards_path
+    assert_response :success
+    assert_select ".scratch-earning-rules article", count: 2 do |articles|
+      by_title = articles.index_by { |article| article.at_css("h2").text }
+      assert_select by_title.fetch("Login and restricted question"), "li", count: 1, text: /First login of the day/
+      assert_select by_title.fetch("Accessible question campaign"), "li", count: 1, text: /Answer a selected question/
+    end
   end
 
   test "participant cannot read or reveal another wallet and guardian student view is blocked" do
@@ -489,13 +605,14 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
 
   private
 
-  def make_campaign(triggers:, assignment_ids: [], kind: "money", amount: 12_050)
+  def make_campaign(triggers:, assignment_ids: [], kind: "money", amount: 12_050, **attributes)
     version = Rewards::Model.new.save_version!(name: "Test model", status: "active", description: "", actor: @admin,
       outcomes: [ { "kind" => kind, "weight" => 10_000, "minimum" => amount, "maximum" => amount, "category" => "Private award" } ])
     campaign = Rewards::Campaign.new
-    campaign.save_version!({ name: "Scratch test campaign", status: "active", rules: "Earn through eligible activity.", description: "",
+    defaults = { name: "Scratch test campaign", status: "active", rules: "Earn through eligible activity.", description: "",
       starts_on: @day, ends_on: @day + 7, institute_ids: [ @institute.id ], assignment_ids: assignment_ids,
-      model_version_id: version.id, triggers: triggers }, actor: @admin)
+      model_version_id: version.id, triggers: triggers }
+    campaign.save_version!(defaults.merge(attributes), actor: @admin)
     campaign
   end
 

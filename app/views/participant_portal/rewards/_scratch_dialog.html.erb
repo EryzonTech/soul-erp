@@ -18,6 +18,9 @@
       </span>
       <canvas width="560" height="420" data-scratch-card-target="canvas"
         data-action="pointerdown->scratch-card#start pointermove->scratch-card#scratch pointerup->scratch-card#stop pointercancel->scratch-card#stop lostpointercapture->scratch-card#stop"></canvas>
+      <div class="scratch-flecks">
+        <% 8.times do %><span data-scratch-card-target="fleck"></span><% end %>
+      </div>
     </div>
     <progress class="scratch-progress" max="35" value="0" aria-label="Scratch progress" data-scratch-card-target="progress"></progress>
     <p class="scratch-reveal-status" role="status" data-scratch-card-target="status"></p>

@@ -1,5 +1,14 @@
 <%= render layout: "rewards/page", locals: { title: "Reward models", description: "Define prize amounts and probabilities for campaign cards.",
   admin_navigation: true, action_path: new_admin_rewards_model_path, action_label: "New model" } do %>
+  <% if @templates_missing %>
+    <section class="reward-panel reward-panel-body d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3" aria-labelledby="reward-template-heading">
+      <div>
+        <h2 id="reward-template-heading" class="h6 mb-1">BeYa starting templates</h2>
+        <p class="small text-muted mb-0">A–G come with starting probabilities. Choose prize types and amounts before activating a template.</p>
+      </div>
+      <%= button_to "Install A–G templates", install_templates_admin_rewards_models_path, class: "btn btn-outline-primary rounded-3" %>
+    </section>
+  <% end %>
   <% if @models.empty? %>
     <section class="reward-panel">
       <%= render "rewards/empty_state", icon: "bi-sliders", title: "No reward models yet",

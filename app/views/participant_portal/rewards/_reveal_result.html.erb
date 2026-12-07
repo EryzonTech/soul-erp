@@ -1,14 +1,15 @@
 <% expired = card.status == "expired" %>
 <% outcome = expired ? "expired" : card.outcome_type %>
+<% animate_reveal = in_dialog && local_assigns[:fresh_reveal] %>
 <% icon = { "money" => "bi-wallet2", "coins" => "bi-coin", "better_luck" => "bi-stars", "expired" => "bi-clock-history" }.fetch(outcome) %>
-<div class="scratch-result" data-outcome="<%= outcome %>"
+<div class="scratch-result" data-outcome="<%= outcome %>" <%= "data-fresh-reveal" if animate_reveal %>
   <% if in_dialog %>data-scratch-card-target="result" tabindex="-1"<% else %>id="reward-result" role="status"<% end %>>
   <div class="scratch-result-icon"><i class="bi <%= icon %>" aria-hidden="true"></i></div>
   <div class="scratch-result-copy">
     <strong><%= expired ? "This card has expired" : reward_outcome_label(card) %></strong>
     <p><%= expired ? "The reveal deadline has passed." : card.campaign_version.name %></p>
   </div>
-  <% if Rewards::CURRENCIES.include?(outcome) %>
+  <% if animate_reveal && Rewards::CURRENCIES.include?(outcome) %>
     <div class="scratch-confetti" aria-hidden="true">
       <% 10.times do %><span></span><% end %>
     </div>

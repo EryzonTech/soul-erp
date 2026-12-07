@@ -11,6 +11,7 @@ module Rewards
       "attendance" => "Present or late attendance"
     }.freeze
     ASSIGNMENT_TRIGGERS = %w[assignment_start assignment_submit selected_question].freeze
+    TRIGGER_ACTIVITIES = { "first_login" => "login", "timed_login" => "login", "selected_question" => "assignment_submit" }.freeze
     LIMITS = { "day" => "Once per day", "assignment" => "Once per assignment", "campaign" => "Once per campaign" }.freeze
     CONFIG_ATTRIBUTES = %w[name status description rules institute_ids assignment_ids model_version_id starts_on ends_on reveal_by daily_cap triggers calendar].freeze
 
@@ -53,11 +54,78 @@ module Rewards
       Assignment.where(id: assignment_ids, institute_id: institute_ids)
     end
 
+    def potential_overlaps(today = ZONE.today)
+      return [] unless status == "active" && ends_on >= today
+
+      self.class.latest.where(status: "active").where.not(campaign_id: campaign_id)
+        .where("starts_on <= ? AND ends_on >= ?", ends_on, [ starts_on, today ].max)
+        .where("institute_ids && ARRAY[?]::bigint[]", institute_ids).order(:name, :id).select do |other|
+          shared_activities = trigger_activities & other.trigger_activities
+          shared_activities.intersect?(%w[login attendance]) ||
+            (shared_activities.any? && assignment_ids.intersect?(other.assignment_ids))
+        end
+    end
+
+    def in_assignment_scope?(participant, date:, today:, assignment_id: nil)
+      assignments = current_linked_assignments(today)
+      return false unless assignments
+
+      if assignment_id
+        assignment = assignments.find { |candidate| candidate.id == assignment_id }
+        visible_assignment?(assignment, participant, date)
+      else
+        assignments.empty? || assignments.any? { |assignment| visible_assignment?(assignment, participant, date) }
+      end
+    end
+
+    def applicable_triggers_for(participant, date:)
+      assignments = current_linked_assignments(date)
+      return {} unless assignments
+
+      visible_assignments = assignments.lazy.select { |assignment| visible_assignment?(assignment, participant, date) }
+      selected_question = triggers["selected_question"]
+      unless selected_question
+        return assignments.empty? || visible_assignments.any? ? triggers : {}
+      end
+
+      visible_ids = visible_assignments.map(&:id).to_a
+      return {} if visible_ids.empty?
+      return triggers if AssignmentQuestion.exists?(assignment_id: visible_ids, question_id: selected_question.fetch("question_ids"))
+
+      triggers.except("selected_question")
+    end
+
     def readonly?
       persisted?
     end
 
+    protected
+
+    def trigger_activities
+      triggers.keys.map { |trigger| TRIGGER_ACTIVITIES.fetch(trigger, trigger) }.uniq
+    end
+
     private
+
+    def current_linked_assignments(today)
+      assignments = live_assignments.to_a
+      return unless assignments.size == assignment_ids.size
+      return if assignments.any? { |assignment| assignment.end_date.to_date < today }
+
+      assignments
+    end
+
+    def visible_assignment?(assignment, participant, date)
+      return false unless assignment&.active? && date.between?(assignment.start_date.to_date, assignment.end_date.to_date)
+      return false unless assignment.institute_id == participant.institute_id
+
+      if assignment.assignment_type == "individual"
+        assignment.assignment_participants.exists?(participant_id: participant.id)
+      else
+        section = participant.section
+        section&.institute_id == participant.institute_id && assignment.assignment_sections.exists?(section_id: section.id)
+      end
+    end
 
     def validate_campaign_scope
       if status == "active"

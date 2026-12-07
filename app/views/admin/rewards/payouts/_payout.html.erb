@@ -17,39 +17,52 @@
   <% if payout.open? %>
     <% owns_payout = payout.current_operator_id == current_user.id %>
     <% owner_name = @operator_names[payout.current_operator_id] %>
+    <% pending = payout.status == "pending" %>
+    <% if owner_name.nil? || (owns_payout && !pending) %>
+      <% recipients = @operator_names.except(payout.current_operator_id).map { |id, name| [name, id] } %>
+    <% end %>
     <p class="small text-muted mt-3 mb-0">
       Assigned operator: <%= owns_payout ? "You" : (owner_name || "Admin ##{payout.current_operator_id} (unavailable)") %>
     </p>
   <% end %>
   <% if payout.open? && owns_payout %>
-    <details class="reward-payout-actions">
-      <summary>Manage payout</summary>
+    <section class="reward-payout-actions" aria-label="<%= pending ? 'Record transfer' : 'Resume payout' %>">
       <%= form_with url: admin_rewards_payout_path(payout), method: :patch, scope: :reward_payout, class: "row g-3 mt-0", namespace: "payout_#{payout.id}" do |f| %>
-        <% if payout.status == "pending" %>
-          <div class="col-sm-6"><%= f.label :paid_on, "Transfer date", class: "form-label" %><%= f.date_field :paid_on, max: Rewards::ZONE.today, class: "form-control" %></div>
-          <div class="col-sm-6"><%= f.label :reference, "Transfer reference", class: "form-label" %><%= f.text_field :reference, maxlength: 120, class: "form-control" %></div>
+        <%= f.hidden_field :action, value: pending ? "pay" : "resume" %>
+        <% if pending %>
+          <div class="col-sm-6"><%= f.label :paid_on, "Transfer date", class: "form-label" %><%= f.date_field :paid_on, max: Rewards::ZONE.today, required: true, class: "form-control" %></div>
+          <div class="col-sm-6"><%= f.label :reference, "Transfer reference", class: "form-label" %><%= f.text_field :reference, maxlength: 120, required: true, class: "form-control" %></div>
         <% end %>
-        <div class="col-12"><%= f.label :remarks, class: "form-label" %><%= f.text_area :remarks, value: payout.remarks, maxlength: 2000, class: "form-control" %></div>
         <div class="col-12">
-          <div class="form-check"><%= f.check_box :confirm_unmade, class: "form-check-input" %><%= f.label :confirm_unmade, "No transfer was made (required to release)", class: "form-check-label" %></div>
+          <details>
+            <summary class="small">Remarks</summary>
+            <%= f.label :remarks, class: "visually-hidden" %>
+            <%= f.text_area :remarks, value: payout.remarks, maxlength: 2000, rows: 2, class: "form-control mt-2" %>
+          </details>
         </div>
-        <div class="col-12 reward-actions">
-          <% if payout.status == "pending" %>
-            <%= f.button "Mark paid", name: "reward_payout[action]", value: "pay", class: "btn btn-sm btn-primary rounded-3" %>
-            <%= f.button "Put on hold", name: "reward_payout[action]", value: "hold", class: "btn btn-sm btn-outline-secondary rounded-3" %>
-          <% else %>
-            <%= f.button "Resume payout", name: "reward_payout[action]", value: "resume", class: "btn btn-sm btn-outline-primary rounded-3" %>
-          <% end %>
-          <%= f.button "Release reservation", name: "reward_payout[action]", value: "cancel", class: "btn btn-sm btn-outline-danger rounded-3" %>
-        </div>
+        <div class="col-12"><%= f.submit pending ? "Record transfer" : "Resume payout", class: "btn btn-sm btn-primary rounded-3" %></div>
       <% end %>
-    </details>
+    </section>
   <% end %>
-  <% if payout.open? && (owner_name.nil? || (owns_payout && payout.status == "on_hold")) %>
-    <% recipients = @operator_names.except(payout.current_operator_id).map { |id, name| [name, id] } %>
-    <% if recipients.any? %>
-      <details class="reward-payout-actions">
-        <summary>Hand off payout</summary>
+  <% if payout.open? && (owns_payout || recipients.present?) %>
+    <details class="reward-payout-actions">
+      <summary>More actions</summary>
+      <% if owns_payout %>
+        <%= form_with url: admin_rewards_payout_path(payout), method: :patch, scope: :reward_payout, class: "row g-3 mt-0", namespace: "manage_payout_#{payout.id}" do |f| %>
+          <div class="col-12"><%= f.label :remarks, class: "form-label" %><%= f.text_area :remarks, value: payout.remarks, maxlength: 2000, class: "form-control" %></div>
+          <div class="col-12">
+            <div class="form-check"><%= f.check_box :confirm_unmade, class: "form-check-input" %><%= f.label :confirm_unmade, "No transfer was made (required to release)", class: "form-check-label" %></div>
+          </div>
+          <div class="col-12 reward-actions">
+            <% if pending %>
+              <%= f.button "Put on hold", name: "reward_payout[action]", value: "hold", class: "btn btn-sm btn-outline-secondary rounded-3" %>
+            <% end %>
+            <%= f.button "Release reservation", name: "reward_payout[action]", value: "cancel", class: "btn btn-sm btn-outline-danger rounded-3" %>
+          </div>
+        <% end %>
+      <% end %>
+      <% if recipients.present? %>
+        <h4 class="h6 mt-3 mb-0">Hand off payout</h4>
         <%= form_with url: admin_rewards_payout_path(payout), method: :patch, scope: :reward_payout,
           class: "row g-3 mt-0", namespace: "handoff_#{payout.id}" do |f| %>
           <div class="col-sm-6">
@@ -67,7 +80,7 @@
             <%= f.button "Hand off payout", name: "reward_payout[action]", value: "handoff", class: "btn btn-sm btn-outline-primary rounded-3" %>
           </div>
         <% end %>
-      </details>
-    <% end %>
+      <% end %>
+    </details>
   <% end %>
 </article>

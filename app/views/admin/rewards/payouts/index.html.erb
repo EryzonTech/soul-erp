@@ -64,7 +64,7 @@
             </div>
             <div class="reward-actions">
               <strong><%= reward_amount(wallet.cash_balance, "money") %></strong>
-              <%= button_to "Reserve full balance", admin_rewards_payouts_path, params: { wallet_id: wallet.id }, class: "btn btn-sm btn-outline-primary rounded-3" %>
+              <%= button_to "Reserve balance", admin_rewards_payouts_path, params: { wallet_id: wallet.id }, class: "btn btn-sm btn-primary rounded-3" %>
             </div>
           </article>
         <% end %>

@@ -26,6 +26,7 @@ module ParticipantPortal
       respond_to do |format|
         format.turbo_stream do
           @revealed_card = card
+          @fresh_reveal = card.saved_change_to_scratched_at?
           load_dashboard
         end
         format.html do
@@ -48,6 +49,7 @@ module ParticipantPortal
     private
 
     def load_dashboard
+      @earning_campaigns = earning_campaigns
       @cash_balance, @coin_balance, @available_cash = @wallet&.balance_snapshot || [ 0, 0, 0 ]
       ordered_cards = cards.includes(:campaign_version)
       if @card_to_open
@@ -59,6 +61,18 @@ module ParticipantPortal
         ledger.where(currency: currency).includes(card: :campaign_version, payout: { allocations: { ledger_entry: { card: :campaign_version } } })
           .order(id: :desc).page(params["#{currency}_page"]).per(10)
       end
+    end
+
+    def earning_campaigns
+      participant = own_participant
+      return [] unless ::Rewards::CaptureEvent.eligible_participant?(participant)
+
+      today = ::Rewards::ZONE.today
+      ::Rewards::CampaignVersion.latest.for_institute(participant.institute_id).where(status: "active")
+        .where("starts_on <= ? AND ends_on >= ?", today, today).order(:ends_on, :name, :id).filter_map do |version|
+          triggers = version.applicable_triggers_for(participant, date: today)
+          [ version, triggers ] if triggers.present?
+        end
     end
 
     def cards

@@ -1,0 +1,9 @@
+<div class="reward-calendar-override" data-rewards-options-target="calendarRow" data-key="<%= day %>">
+  <div>
+    <%= label_tag "calendar-day-#{day}", "Day #{day}", class: "form-label" %>
+    <%= select_tag "reward_campaign[calendar][#{day}]", options_for_select(model_options, model_id),
+      include_blank: "Default model", id: "calendar-day-#{day}", class: "form-select" %>
+  </div>
+  <button type="button" class="btn btn-sm btn-outline-secondary" aria-label="Remove day <%= day %> override"
+    data-action="rewards-options#removeCalendarOverride">Remove</button>
+</div>
