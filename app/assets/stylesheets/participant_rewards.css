@@ -1,4 +1,4 @@
-.participant-rewards {
+:is(.participant-rewards, .scratch-dialog) {
   --scratch-ink: #2b1458;
   --scratch-muted: #625473;
   --scratch-purple: #5729bb;
@@ -7,17 +7,19 @@
   --scratch-gold: #ffdc7f;
   --scratch-coral: #ff8dbc;
   --scratch-paper: #fff9f4;
+}
+.participant-rewards {
   width: min(100%, 80rem);
   margin-inline: auto;
   padding-block: .25rem 2rem;
   color: var(--scratch-ink);
 }
 .scratch-page-content { display: grid; gap: clamp(1.4rem, 2.5vw, 2.25rem); }
-.participant-rewards :focus-visible {
+:is(.participant-rewards, .scratch-dialog) :focus-visible {
   outline: 3px solid #732de1;
   outline-offset: 3px;
 }
-.participant-rewards [hidden] { display: none !important; }
+:is(.participant-rewards, .scratch-dialog) [hidden] { display: none !important; }
 .scratch-overview {
   display: grid;
   grid-template-columns: minmax(0, 2.35fr) minmax(12rem, 1fr);

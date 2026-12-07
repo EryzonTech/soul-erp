@@ -36,6 +36,13 @@ export default class extends Controller {
     this.announcementTarget.textContent = ""
   }
 
+  acknowledge({ detail: { cardId } }) {
+    this.latestValue = Math.max(this.latestValue, cardId)
+    if (Number(this.linkTarget.dataset.cardId) === cardId) this.dismiss()
+    const badge = document.querySelector("[data-reward-ready]")
+    if (badge) badge.hidden = false
+  }
+
   startPolling() {
     this.pollTimer ??= setInterval(() => this.refresh(), 15000)
   }
@@ -67,6 +74,7 @@ export default class extends Controller {
         const wasVisible = !this.noticeTarget.hidden
         this.latestValue = cardId
         this.linkTarget.href = scratchUrl
+        this.linkTarget.dataset.cardId = cardId
         this.noticeTarget.dataset.live = "true"
         this.noticeTarget.hidden = false
         if (wasVisible) {

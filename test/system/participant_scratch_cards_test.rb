@@ -1,4 +1,5 @@
 require "application_system_test_case"
+require "minitest/mock"
 
 class ParticipantScratchCardsTest < ApplicationSystemTestCase
   include Warden::Test::Helpers
@@ -122,25 +123,52 @@ class ParticipantScratchCardsTest < ApplicationSystemTestCase
     assert card.reload.scratched_at?
   end
 
-  test "the assignment success page offers a card that can be scratched later" do
-    question = @institute.questions.create!(title: "How did it go?", question_type: "short_answer", required: true, active: true)
-    assignment = @institute.assignments.create!(title: "Daily check-in", start_date: @day - 1, end_date: @day + 1,
-      assignment_type: "individual", active: true)
-    assignment.assignment_participants.create!(participant: @student)
-    assignment.assignment_questions.create!(question: question, order_number: 1)
-    campaign = publish_campaign("coins", 25, triggers: { "assignment_submit" => { "limit" => "day" } }, assignment_ids: [ assignment.id ])
+  test "submitting an eligible assignment opens its card on the participant home page" do
+    assignment_path, question, campaign = assignment_reward
     page.driver.browser.execute_cdp("Emulation.setDeviceMetricsOverride", width: 390, height: 844, deviceScaleFactor: 1, mobile: true)
-    visit take_assignment_participant_portal_assignment_path(assignment, date: @day)
+    visit assignment_path
     fill_in "responses[#{question.id}][answer]", with: "Done"
     click_button "Submit Assignment"
 
-    assert_selector ".reward-earned-notice", text: "You earned a scratch card!"
-    assert_no_selector "dialog[open]"
-    within(".reward-earned-notice") { click_button "Later" }
+    assert_selector ".scratch-dialog[open] h2", text: "Browser test card"
+    home_path = participant_portal_root_path(date: @day)
+    assert_current_path home_path
+    assert_selector "#participant-dashboard-heading"
     assert_no_selector ".reward-earned-notice"
+    assert_nil Rewards::Card.find_by!(campaign: campaign).scratched_at
+    within(".scratch-dialog") { click_button "Reveal without scratching" }
+    assert_selector ".scratch-dialog[open] [data-outcome='coins']", text: "25 coins"
+    find("button[aria-label='Close scratch card']").click
+    assert_no_selector "dialog[open]"
+    assert_current_path home_path
+    assert_selector "#participant-dashboard-heading:focus"
+    assert_no_button "Submit Assignment"
+    assert_predicate Rewards::Card.find_by!(campaign: campaign), :scratched_at?
+    visit home_path
+    assert_no_selector "dialog[open]"
+  end
+
+  test "a queued assignment reward opens when issued and can be closed for later" do
+    assignment_path, question, campaign = assignment_reward
+    visit assignment_path
+    fill_in "responses[#{question.id}][answer]", with: "Done"
+    issuer = Rewards::IssueCards.new(@student.id)
+
+    issuer.stub(:call, ->(**) { raise ActiveRecord::LockWaitTimeout }) do
+      Rewards::IssueCards.stub(:new, issuer) do
+        click_button "Submit Assignment"
+        assert_selector "[data-controller='assignment-reward']", visible: :all
+        assert_no_selector "dialog[open]"
+      end
+    end
+
+    RewardEventJob.perform_now(@student.id)
+    assert_selector ".scratch-dialog[open] h2", text: "Browser test card"
+    find("button[aria-label='Close scratch card']").click
+    assert_no_selector "dialog[open]"
+    assert_current_path participant_portal_root_path(date: @day)
     visit participant_portal_rewards_path
     assert_selector ".scratch-ticket[data-status='available']"
-    assert_no_selector "dialog[open]"
     assert_nil Rewards::Card.find_by!(campaign: campaign).scratched_at
   end
 
@@ -170,6 +198,16 @@ class ParticipantScratchCardsTest < ApplicationSystemTestCase
   end
 
   private
+
+  def assignment_reward
+    question = @institute.questions.create!(title: "How did it go?", question_type: "short_answer", required: true, active: true)
+    assignment = @institute.assignments.create!(title: "Daily check-in", start_date: @day - 1, end_date: @day + 1,
+      assignment_type: "individual", active: true)
+    assignment.assignment_participants.create!(participant: @student)
+    assignment.assignment_questions.create!(question: question, order_number: 1)
+    campaign = publish_campaign("coins", 25, triggers: { "assignment_submit" => { "limit" => "day" } }, assignment_ids: [ assignment.id ])
+    [ take_assignment_participant_portal_assignment_path(assignment, date: @day), question, campaign ]
+  end
 
   def issue_card(kind, amount)
     campaign = publish_campaign(kind, amount, triggers: { "first_login" => { "limit" => "day" } })

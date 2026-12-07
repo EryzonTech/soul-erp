@@ -199,9 +199,9 @@ module ParticipantPortal
 
         if success
           event_id = Rewards::Availability.deliver(reward_event)
-          flash[:earned_reward_event_id] = event_id if event_id
+          flash[:assignment_reward_event_id] = event_id if event_id
           redirect_to participant_portal_root_path(date: @selected_date),
-                      notice: "Assignment submitted successfully!"
+                      notice: "Assignment submitted successfully!", status: :see_other
         else
           flash.now[:alert] = view_context.safe_join([ "Please fix the following errors:", *validation_errors ], view_context.tag.br)
           render :take_assignment, status: :unprocessable_entity

@@ -6,7 +6,7 @@
         <div class="welcome-gradient"></div>
         <div class="card-body py-4 px-4 position-relative">
           <div>
-            <h4 class="mb-1 welcome-title">Welcome, <%= current_user.first_name || "Participant" %>!</h4>
+            <h4 id="participant-dashboard-heading" tabindex="-1" class="mb-1 welcome-title">Welcome, <%= current_user.first_name || "Participant" %>!</h4>
             <p class="text-muted mb-0 welcome-info">
               <i class="bi bi-building me-2"></i><%= current_institute.name %>
               <% if current_participant.section %>
@@ -208,7 +208,15 @@
   </div>
 </div>
 
+<% if @earned_reward_card %>
+  <%= render "participant_portal/rewards/assignment_scratch_card", card: @earned_reward_card %>
+<% elsif @pending_reward_event_id %>
+  <div id="assignment-scratch-card" data-turbo-temporary data-controller="assignment-reward"
+    data-assignment-reward-url-value="<%= participant_portal_available_rewards_path(assignment_event_id: @pending_reward_event_id) %>"></div>
+<% end %>
+
 <% content_for :styles do %>
+  <%= stylesheet_link_tag "participant_rewards" if @earned_reward_card || @pending_reward_event_id %>
   <style>
     /* Container stability */
     .container-fluid {

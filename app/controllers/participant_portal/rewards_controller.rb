@@ -17,6 +17,8 @@ module ParticipantPortal
     end
 
     def available
+      return assignment_card_availability if params[:assignment_event_id].present?
+
       card_id = latest_available_reward_id
       render json: { card_id: card_id, scratch_url: card_id && participant_portal_rewards_path(open_card: card_id, anchor: "reward-card-list") }
     end
@@ -27,7 +29,8 @@ module ParticipantPortal
         format.turbo_stream do
           @revealed_card = card
           @fresh_reveal = card.saved_change_to_scratched_at?
-          load_dashboard
+          @update_dashboard = params[:inline] != "true"
+          load_dashboard if @update_dashboard
         end
         format.html do
           if card.status == "expired"
@@ -47,6 +50,18 @@ module ParticipantPortal
     end
 
     private
+
+    def assignment_card_availability
+      participant = own_participant
+      event = Rewards::Event.find_by!(id: params[:assignment_event_id], kind: "assignment_submit",
+        participant_id: participant.id, institute_id: participant.institute_id)
+      card = earned_reward_cards(event.id).first
+      if card
+        render turbo_stream: turbo_stream.replace("assignment-scratch-card", partial: "assignment_scratch_card", locals: { card: card })
+      else
+        head(event.processed_at? ? :no_content : :accepted)
+      end
+    end
 
     def load_dashboard
       @earning_campaigns = earning_campaigns

@@ -9,7 +9,7 @@ const FOILS = {
 
 export default class extends Controller {
   static targets = ["opener", "dialog", "title", "form", "canvas", "progress", "status", "underlay", "button", "closeButton", "result", "fleck"]
-  static values = { openTicket: String }
+  static values = { openTicket: String, earnedCard: Object, returnFocus: String }
 
   initialize() {
     this.reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)")
@@ -18,16 +18,19 @@ export default class extends Controller {
   }
 
   openerTargetConnected(button) {
-    if (typeof this.dialogTarget.showModal !== "function") return
-
-    this.foilContext ||= this.canvasTarget.getContext("2d")
-    if (!this.foilContext) return
+    if (!this.canScratch()) return
 
     button.type = "button"
     button.lastElementChild.textContent = "Scratch card"
   }
 
   connect() {
+    if (this.hasEarnedCardValue && this.canScratch()) {
+      const { id, title, action } = this.earnedCardValue
+      this.openCard(title, action)
+      this.dispatch("earned", { detail: { cardId: id } })
+      return
+    }
     if (!this.hasOpenTicketValue) return
 
     const opener = this.openerTargets.find(button => button.closest(".scratch-ticket").id === this.openTicketValue)
@@ -58,14 +61,25 @@ export default class extends Controller {
     const ticket = opener.closest(".scratch-ticket")
     this.openerId = ticket.id
     this.fromHero = fromHero
-    this.dialogTarget.dataset.tone = ticket.dataset.tone
+    this.openCard(ticket.querySelector("h3").textContent, opener.form.action, ticket.dataset.tone)
+  }
+
+  canScratch() {
+    if (typeof this.dialogTarget.showModal !== "function") return false
+
+    this.foilContext ||= this.canvasTarget.getContext("2d")
+    return Boolean(this.foilContext)
+  }
+
+  openCard(title, action, tone = "violet") {
+    this.dialogTarget.dataset.tone = tone
     this.dialogTarget.classList.remove("has-stroke")
-    this.titleTarget.textContent = ticket.querySelector("h3").textContent
-    this.formTarget.action = opener.form.action
+    this.titleTarget.textContent = title
+    this.formTarget.action = action
     this.formTarget.hidden = false
     this.progressTarget.value = 0
     this.setSubmitting(false)
-    this.paintFoil(ticket.dataset.tone)
+    this.paintFoil(tone)
     this.dialogTarget.showModal()
   }
 
@@ -124,8 +138,9 @@ export default class extends Controller {
 
     this.setSubmitting(false)
     this.formTarget.hidden = true
-    if (result.hasAttribute("data-fresh-reveal")) {
-      const currency = result.dataset.outcome
+    const fresh = result.hasAttribute("data-fresh-reveal")
+    const currency = result.dataset.outcome
+    if (fresh) {
       const wallet = this.element.querySelector(`[data-wallet-currency="${currency}"]`)
       const previousAmount = this.balancesBeforeReveal?.[currency]
       if (wallet && previousAmount !== undefined && wallet.dataset.balanceAmount !== previousAmount) this.walletToHighlight = wallet
@@ -150,6 +165,7 @@ export default class extends Controller {
     this.walletToHighlight?.classList.add("is-updated")
     this.walletToHighlight = null
     this.dispatch("closed")
+    if (this.hasReturnFocusValue) document.getElementById(this.returnFocusValue)?.focus({ preventScroll: true })
     if (!this.openerId) return
 
     const ticket = document.getElementById(this.openerId)

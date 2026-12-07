@@ -250,8 +250,8 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
     assert_equal %w[assignment_submit selected_question], cards.last.trigger_keys.sort
     assert_equal assignment.id, cards.last.assignment_id
     follow_redirect!
-    assert_select ".reward-earned-notice:not([hidden]) a[href=?]",
-      participant_portal_rewards_path(open_card: cards.last.id, anchor: "reward-card-list")
+    assert_select "#assignment-scratch-card .scratch-dialog"
+    assert_includes response.body, participant_portal_reveal_reward_card_path(cards.last, inline: true)
     assert_nil cards.last.scratched_at
   end
 
@@ -277,6 +277,60 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
     get participant_portal_available_rewards_path
     assert_response :success
     assert_equal({ "card_id" => card.id, "scratch_url" => participant_portal_rewards_path(open_card: card.id, anchor: "reward-card-list") }, response.parsed_body)
+  end
+
+  test "a delayed browser submission waits for its own card even if an older card is ready" do
+    assignment, question = make_assignment
+    older_campaign = make_campaign(triggers: { "first_login" => { "limit" => "day" } })
+    Rewards::CaptureEvent.login(@user)
+    RewardEventJob.perform_now(@student.id)
+    older_card = Rewards::Card.find_by!(campaign: older_campaign)
+    campaign = make_campaign(assignment_ids: [ assignment.id ], triggers: { "assignment_submit" => { "limit" => "day" } })
+    sign_in @user
+    headers = { "Accept" => "text/vnd.turbo-stream.html, text/html" }
+    issuer = Rewards::IssueCards.new(@student.id)
+
+    issuer.stub(:call, ->(**) { raise ActiveRecord::LockWaitTimeout }) do
+      Rewards::IssueCards.stub(:new, issuer) do
+        post submit_participant_portal_assignment_path(assignment, date: @day), headers: headers,
+          params: { responses: { question.id => { answer: "Done" } } }
+      end
+    end
+    event = Rewards::Event.find_by!(participant_id: @student.id, kind: "assignment_submit", assignment_id: assignment.id)
+    availability_path = participant_portal_available_rewards_path(assignment_event_id: event.id)
+    assert_redirected_to participant_portal_root_path(date: @day)
+    follow_redirect!
+    assert_response :success
+    assert_select "[data-assignment-reward-url-value=?]", availability_path
+    assert_select ".scratch-dialog", count: 0
+    get availability_path, headers: headers
+    assert_response :accepted
+
+    RewardEventJob.perform_now(@student.id)
+    card = Rewards::Card.find_by!(campaign: campaign)
+    get availability_path, headers: headers
+    assert_response :success
+    assert_select "turbo-stream[action=replace][target=assignment-scratch-card]"
+    assert_includes response.body, participant_portal_reveal_reward_card_path(card, inline: true)
+    assert_not_includes response.body, participant_portal_reveal_reward_card_path(older_card, inline: true)
+    assert_nil card.scratched_at
+
+    get participant_portal_available_rewards_path(assignment_event_id: older_card.event_id), headers: headers
+    assert_response :not_found
+  end
+
+  test "a browser submission that does not earn a card still goes to the dashboard" do
+    assignment, question = make_assignment
+    sign_in @user
+
+    assert_no_difference "Rewards::Card.count" do
+      post submit_participant_portal_assignment_path(assignment, date: @day),
+        headers: { "Accept" => "text/vnd.turbo-stream.html, text/html" },
+        params: { responses: { question.id => { answer: "Done" } } }
+    end
+    assert_redirected_to participant_portal_root_path(date: @day)
+    follow_redirect!
+    assert_select "#assignment-scratch-card", count: 0
   end
 
   test "an omitted required answer prevents any submission or reward" do

@@ -61,9 +61,13 @@ module ParticipantPortal
     helper_method :latest_available_reward_id
 
     def earned_reward_card_id(event_id)
-      available_reward_cards.where(event_id: event_id).order(id: :desc).pick(:id) if event_id.present?
+      earned_reward_cards(event_id).pick(:id) if event_id.present?
     end
     helper_method :earned_reward_card_id
+
+    def earned_reward_cards(event_id)
+      available_reward_cards.where(event_id: event_id).order(id: :desc)
+    end
 
     def available_reward_cards
       return Rewards::Card.none if viewing_as_student?
