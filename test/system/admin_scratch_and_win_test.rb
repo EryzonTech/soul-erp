@@ -124,6 +124,7 @@ class AdminScratchAndWinTest < ApplicationSystemTestCase
     check "Select all assignments"
     assert_field south_question.title
     assert_unchecked_field inactive.title
+    assert_selector ".reward-campaign-summary", text: "Participants at North Campus and South Campus with a linked assignment can earn cards"
     check "Select all questions"
     assert_checked_field north_question.title
     assert_checked_field south_question.title
@@ -172,6 +173,7 @@ class AdminScratchAndWinTest < ApplicationSystemTestCase
     visit new_admin_rewards_campaign_path
     fill_in "Campaign name", with: "Overlapping starter campaign"
     check institute.name
+    assert_selector ".reward-campaign-summary", text: "Participants at #{institute.name} can earn one card per day when they sign in for the first time that day."
     fill_in "First day to earn", with: day
     fill_in "Last day to earn", with: day
     select "Starter reward · version #{model.id}", from: "Reward model"
@@ -221,17 +223,22 @@ class AdminScratchAndWinTest < ApplicationSystemTestCase
 
     visit admin_rewards_payouts_path
     click_button "Reserve balance"
-    assert_button "Record transfer"
+    assert_selector "section[aria-labelledby='reward-payout-queue'] summary", text: "Record UPI transfer"
+    assert_no_field "Transfer reference"
     assert_no_button "Put on hold"
     find("summary", text: "More actions").click
     click_button "Put on hold"
     assert_button "Resume payout"
-    assert_no_button "Record transfer"
+    assert_no_selector "summary", text: "Record UPI transfer"
     click_button "Resume payout"
+    find("summary", text: "Record UPI transfer").click
     fill_in "Transfer date", with: day
     fill_in "Transfer reference", with: "BROWSER-TRANSFER"
-    click_button "Record transfer"
-    assert_selector ".reward-payout-facts", text: "BROWSER-TRANSFER"
+    click_button "Save transfer"
+    within("section[aria-labelledby='reward-payout-history']") do
+      assert_selector ".reward-payout-facts", text: "BROWSER-TRANSFER"
+    end
+    assert_no_selector "section[aria-labelledby='reward-payout-queue'] .reward-payout-card"
     assert_equal "paid", card.wallet.payouts.sole.status
     assert_equal 0, card.wallet.available_cash
   end

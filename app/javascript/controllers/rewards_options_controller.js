@@ -6,13 +6,14 @@ const groupSelector = "[data-reward-options-group]"
 
 export default class extends Controller {
   static targets = ["institutes", "assignments", "questions", "error", "trigger", "triggerChoice",
-    "calendarRow", "calendarRows", "calendarTemplate", "calendarChoice", "overlapWarning", "campaignStart", "campaignEnd"]
+    "calendarRow", "calendarRows", "calendarTemplate", "calendarChoice", "overlapWarning", "campaignStart", "campaignEnd", "summary"]
   static values = { url: String, today: String }
 
   connect() {
     this.syncTriggerChoices()
     this.syncChoices(this.calendarChoiceTarget, this.calendarRowTargets)
     for (const picker of [this.institutesTarget, this.assignmentsTarget, this.questionsTarget]) this.syncBulkSelections(picker)
+    this.updateSummary()
     if (this.hasOverlapWarningTarget) this.overlapWarningTarget.focus()
   }
 
@@ -36,6 +37,7 @@ export default class extends Controller {
     trigger.disabled = true
     this.syncTriggerChoices()
     this.triggerChoiceTarget.focus()
+    this.updateSummary()
   }
 
   syncTriggerChoices() {
@@ -114,6 +116,38 @@ export default class extends Controller {
       (!endsOn || option.dataset.startsOn <= endsOn))
   }
 
+  updateSummary() {
+    const institutes = this.selectedNames(this.institutesTarget)
+    const triggers = this.triggerTargets.filter(trigger => !trigger.disabled)
+    this.summaryTarget.hidden = !institutes.length || !triggers.length
+    if (this.summaryTarget.hidden) return
+
+    const list = new Intl.ListFormat("en", { type: "disjunction" })
+    const assignments = this.selectedNames(this.assignmentsTarget)
+    const singleAssignment = assignments.length === 1 ? assignments[0] : null
+    const loginTime = this.element.querySelector("#reward-login-time").value
+    const activities = {
+      first_login: "sign in for the first time that day",
+      timed_login: `sign in for the first time ${loginTime ? `at or after ${loginTime} IST` : "after the chosen time"}`,
+      assignment_start: `start ${singleAssignment || "a linked assignment"}`,
+      assignment_submit: `submit ${singleAssignment || "a linked assignment"}`,
+      selected_question: `answer a selected question in ${singleAssignment || "a linked assignment"}`,
+      attendance: "are marked present or late"
+    }
+    const instituteNames = institutes.length <= 2 ? new Intl.ListFormat("en").format(institutes) : `${institutes.length} selected institutes`
+    const assignmentScoped = assignments.length > 0 && triggers.some(trigger => ["first_login", "timed_login", "attendance"].includes(trigger.dataset.key))
+    const audience = `${instituteNames}${assignmentScoped ? " with a linked assignment" : ""}`
+    const limits = { day: "per day", assignment: "per assignment", campaign: "during this campaign" }
+    const limit = limits[triggers[0].querySelector("select").value]
+    const reward = triggers.length === 1 ? `one card ${limit}` : "cards"
+    const summary = `Participants at ${audience} can earn ${reward} when they ${list.format(triggers.map(trigger => activities[trigger.dataset.key]))}.`
+    if (this.summaryTarget.textContent !== summary) this.summaryTarget.textContent = summary
+  }
+
+  selectedNames(picker) {
+    return Array.from(picker.querySelectorAll(`${optionSelector}:checked`), option => option.closest("label").textContent.trim())
+  }
+
   async refresh() {
     this.request?.abort()
     const request = new AbortController()
@@ -141,6 +175,7 @@ export default class extends Controller {
         "There are no assignments for these institutes." : "Choose an institute to see its assignments.")
       this.updateOptions(this.questionsTarget, [{ options: questions }], this.selectedIds(this.assignmentsTarget).length ?
         "There are no questions for these assignments." : "Link an assignment to see its questions.")
+      this.updateSummary()
     } catch (error) {
       if (error.name !== "AbortError") this.errorTarget.hidden = false
     } finally {

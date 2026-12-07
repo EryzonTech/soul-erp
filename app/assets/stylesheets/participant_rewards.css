@@ -59,15 +59,19 @@
   align-items: center;
   gap: .45rem;
   min-height: 2.75rem;
+  max-width: 100%;
   margin-top: 1.15rem;
   padding: .52rem .95rem;
+  border: 0;
   border-radius: .7rem;
   color: #2f1654;
   background: var(--scratch-gold);
   font-weight: 750;
   font-size: .9rem;
+  text-align: start;
   text-decoration: none;
 }
+.scratch-hero-link span { min-width: 0; overflow-wrap: anywhere; }
 .scratch-hero-link:hover { color: #2f1654; background: #ffecb7; }
 .scratch-hero-link:focus-visible { outline-color: #fff; }
 

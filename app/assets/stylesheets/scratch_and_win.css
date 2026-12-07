@@ -122,6 +122,14 @@
   border-radius: .9rem;
   background: var(--reward-surface);
 }
+.reward-campaign-summary {
+  padding: .8rem 1rem;
+  margin-bottom: 0;
+  border-inline-start: .25rem solid var(--reward-accent);
+  background: var(--reward-subtle);
+  color: var(--reward-ink);
+  overflow-wrap: anywhere;
+}
 .reward-model-tools { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .85rem; margin-top: 1rem; }
 .reward-probability-total {
   margin: 0;
@@ -189,8 +197,8 @@
 }
 .reward-calendar-override { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
 .reward-calendar-override > div { flex: 0 1 21rem; min-width: 0; }
-.reward-calendar > summary, .reward-payout-actions > summary { cursor: pointer; color: var(--reward-accent); font-weight: 600; }
-.reward-calendar > summary + div { border-top: 1px solid var(--reward-border); margin-top: 1rem; padding-top: 1rem; }
+.reward-calendar > summary, .reward-payout-actions > summary, .reward-payout-settings > summary { cursor: pointer; color: var(--reward-accent); font-weight: 600; }
+.reward-calendar > summary + div, .reward-payout-settings > summary + div { border-top: 1px solid var(--reward-border); margin-top: 1rem; padding-top: 1rem; }
 
 .reward-outcome-editor { container-type: inline-size; }
 .reward-outcome-fields {

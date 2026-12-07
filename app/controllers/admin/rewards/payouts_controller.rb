@@ -12,9 +12,11 @@ module Admin
             type: "application/vnd.ms-excel; charset=utf-8"
         else
           @eligible = report.eligible.page(params[:eligible_page]).per(30)
-          @history = report.history.page(params[:payout_page]).per(30)
-          @balances = report.balances(@history.map(&:wallet_id))
-          if @history.any?(&:open?)
+          records = report.history
+          @open_payouts = records.where(status: ::Rewards::Payout::OPEN_STATUSES).page(params[:open_page]).per(30)
+          @history = records.where.not(status: ::Rewards::Payout::OPEN_STATUSES).page(params[:payout_page]).per(30)
+          @balances = report.balances(@open_payouts.map(&:wallet_id) + @history.map(&:wallet_id))
+          if @open_payouts.any?
             @operator_names = ::Rewards::Payout.active_operators.select(:id, :first_name, :last_name, :username).order(:id).index_by(&:id).transform_values do |operator|
               [ operator.first_name, operator.last_name ].compact_blank.join(" ").presence || operator.username.presence || "Admin ##{operator.id}"
             end
@@ -51,7 +53,8 @@ module Admin
         ::Rewards::ManagePayout.transition!(payout, action: details[:action], actor: current_user, remarks: details[:remarks],
           reference: details[:reference], paid_on: report_date(details[:paid_on]), confirm_unmade: details[:confirm_unmade] == "1",
           next_operator_id: Integer(details[:next_operator_id].to_s, exception: false), confirm_handoff: details[:confirm_handoff] == "1")
-        redirect_to admin_rewards_payouts_path(anchor: "payout-#{payout.id}"), notice: "Payout updated.", status: :see_other
+        notice = details[:action] == "pay" ? "UPI transfer recorded." : "Payout updated."
+        redirect_to admin_rewards_payouts_path(anchor: "payout-#{payout.id}"), notice: notice, status: :see_other
       rescue ActiveRecord::RecordInvalid, ::Rewards::ManagePayout::InvalidTransition => e
         redirect_to admin_rewards_payouts_path(anchor: "payout-#{payout.id}"), alert: e.message, status: :see_other
       end

@@ -50,6 +50,11 @@ module ParticipantPortal
 
     def load_dashboard
       @earning_campaigns = earning_campaigns
+      unless latest_available_reward_id || @earning_campaigns.empty?
+        @earning_assignment_date = Date.current
+        @next_earning_assignment = ::Rewards::NextAssignment.new(own_participant,
+          campaigns: @earning_campaigns, cards: cards, date: @earning_assignment_date).call
+      end
       @cash_balance, @coin_balance, @available_cash = @wallet&.balance_snapshot || [ 0, 0, 0 ]
       ordered_cards = cards.includes(:campaign_version)
       if @card_to_open

@@ -103,16 +103,7 @@ module Rewards
     def issue_card(wallet, version, model, event, rules)
       cards = wallet.cards.where(campaign_id: version.campaign_id)
       return if cards.exists?(event_id: event.id)
-      return if version.daily_cap && cards.where(issued_on: event.occurred_on).count >= version.daily_cap
-
-      eligible_keys = rules.filter_map do |kind, options|
-        used = cards.where("? = ANY(trigger_keys)", kind)
-        case options.fetch("limit")
-        when "day" then used = used.where(issued_on: event.occurred_on)
-        when "assignment" then used = used.where(assignment_id: event.assignment_id)
-        end
-        kind unless used.exists?
-      end
+      eligible_keys = version.available_trigger_keys(cards, rules: rules, issued_on: event.occurred_on, assignment_id: event.assignment_id)
       return if eligible_keys.empty?
 
       expires_at = version.reveal_by&.next_day&.in_time_zone(ZONE)

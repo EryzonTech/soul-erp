@@ -12,6 +12,11 @@
           class: "scratch-hero-link", data: { action: "click->scratch-card#openLatest", card_id: latest_card_id } do %>
           <i class="bi bi-stars" aria-hidden="true"></i> Scratch a card
         <% end %>
+      <% elsif @next_earning_assignment %>
+        <%= button_to start_participant_portal_assignment_path(@next_earning_assignment, date: @earning_assignment_date), class: "scratch-hero-link",
+          form: { data: { turbo_frame: "_top" } } do %>
+          <i class="bi bi-arrow-right-circle" aria-hidden="true"></i><span>Start <%= @next_earning_assignment.title %></span>
+        <% end %>
       <% else %>
         <p>Complete eligible activities to earn scratch cards.</p>
         <a class="scratch-hero-link" href="#scratch-earning-rules" data-action="click->scratch-card#showEarningRules">

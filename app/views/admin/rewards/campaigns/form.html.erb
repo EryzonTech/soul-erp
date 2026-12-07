@@ -4,7 +4,7 @@
   <%= form_with model: @version, scope: :reward_campaign,
       url: @campaign.persisted? ? admin_rewards_campaign_path(@campaign) : admin_rewards_campaigns_path,
       method: @campaign.persisted? ? :patch : :post, class: "reward-flow",
-      data: { controller: "rewards-options", rewards_options_url_value: options_admin_rewards_campaigns_path,
+      data: { controller: "rewards-options", action: "change->rewards-options#updateSummary", rewards_options_url_value: options_admin_rewards_campaigns_path,
         rewards_options_today_value: Rewards::ZONE.today.iso8601 } do |f| %>
     <%= hidden_field_tag :expected_version_id, @expected_version_id if @campaign.persisted? %>
     <section class="reward-panel" aria-labelledby="reward-campaign-details">
@@ -168,6 +168,7 @@
         <ul class="mb-0"><% @overlapping_campaigns.each do |version| %><li><%= version.name %></li><% end %></ul>
       </section>
     <% end %>
+    <p class="reward-campaign-summary" data-rewards-options-target="summary" aria-live="polite" hidden></p>
     <div class="reward-form-actions">
       <%= link_to "Cancel", admin_rewards_root_path, class: "btn btn-outline-secondary rounded-3" %>
       <% if @revision_conflict %>

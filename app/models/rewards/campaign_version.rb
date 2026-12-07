@@ -95,6 +95,23 @@ module Rewards
       triggers.except("selected_question")
     end
 
+    def visible_linked_assignments(participant, date:, today:)
+      Array(current_linked_assignments(today)).lazy.select { |assignment| visible_assignment?(assignment, participant, date) }
+    end
+
+    def available_trigger_keys(cards, rules:, issued_on:, assignment_id:)
+      return [] if daily_cap && cards.where(issued_on: issued_on).count >= daily_cap
+
+      rules.filter_map do |kind, options|
+        used = cards.where("? = ANY(trigger_keys)", kind)
+        case options.fetch("limit")
+        when "day" then used = used.where(issued_on: issued_on)
+        when "assignment" then used = used.where(assignment_id: assignment_id)
+        end
+        kind unless used.exists?
+      end
+    end
+
     def readonly?
       persisted?
     end

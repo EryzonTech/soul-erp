@@ -382,12 +382,15 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
     assert_equal 12_050, payout.amount
     get admin_rewards_payouts_path
     assert_response :success
-    assert_select "#payout-#{payout.id} input[type=submit][value='Record transfer']"
+    assert_select "section[aria-labelledby='reward-payout-queue'] #payout-#{payout.id} summary", text: "Record UPI transfer"
     assert_select "#payout-#{payout.id} details:not([open]) > summary", text: "More actions"
     patch admin_rewards_payout_path(payout), params: { reward_payout: { action: "pay", paid_on: @day, reference: "TX-123", remarks: "=1+1 <ok>" } }
     assert_response :see_other
     assert_equal "paid", payout.reload.status
     assert_equal 0, card.wallet.available_cash
+    get admin_rewards_payouts_path(status: "paid")
+    assert_select "section[aria-labelledby='reward-payout-history'] #payout-#{payout.id}", text: /TX-123/
+    assert_select "#reward-payout-queue", count: 0
 
     get admin_rewards_payouts_path(format: :xls), params: { campaign_id: campaign.id, status: "paid", from: @day, to: @day }
     assert_response :success
@@ -419,7 +422,8 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
     post admin_rewards_payouts_path, params: { wallet_id: card.wallet_id }
     assert_match /assigned to another operator/, flash[:alert]
     get admin_rewards_payouts_path
-    assert_select "#payout-#{payout.id} summary", count: 0
+    assert_select "#payout-#{payout.id} summary", text: "Payout details"
+    assert_select "#payout-#{payout.id} form", count: 0
     patch admin_rewards_payout_path(payout), params: { reward_payout: pay }
     assert_match /assigned to another operator/, flash[:alert]
     patch admin_rewards_payout_path(payout), params: { reward_payout: handoff }
@@ -562,6 +566,35 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
       by_title = articles.index_by { |article| article.at_css("h2").text }
       assert_select by_title.fetch("Login and restricted question"), "li", count: 1, text: /First login of the day/
       assert_select by_title.fetch("Accessible question campaign"), "li", count: 1, text: /Answer a selected question/
+    end
+  end
+
+  test "scratch and win suggests a single actionable assignment and prioritizes a ready scratch card" do
+    travel_to @day.in_time_zone(Rewards::ZONE) + 12.hours do
+      assignment, = make_assignment
+      campaign = make_campaign(triggers: { "assignment_start" => { "limit" => "day" } }, assignment_ids: [ assignment.id ])
+      sign_in @user
+
+      get participant_portal_rewards_path
+      start_path = start_participant_portal_assignment_path(assignment, date: @day)
+      assert_select "form[action=?] button.scratch-hero-link", start_path, text: "Start #{assignment.title}"
+      assert_select ".scratch-hero-link", count: 1
+
+      post start_path
+      assert_redirected_to take_assignment_participant_portal_assignment_path(assignment, date: @day)
+      RewardEventJob.perform_now(@student.id)
+      card = Rewards::Card.find_by!(campaign: campaign)
+      get participant_portal_rewards_path
+      assert_select "a.scratch-hero-link", text: "Scratch a card"
+      post participant_portal_reveal_reward_card_path(card, format: :json)
+      assert_response :success
+      get participant_portal_rewards_path
+      assert_select "a.scratch-hero-link", text: "How to earn"
+
+      other_assignment, = make_assignment
+      make_campaign(triggers: { "assignment_submit" => { "limit" => "day" } }, assignment_ids: [ assignment.id, other_assignment.id ])
+      get participant_portal_rewards_path
+      assert_select "a.scratch-hero-link", text: "How to earn"
     end
   end
 
