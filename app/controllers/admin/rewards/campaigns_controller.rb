@@ -5,7 +5,8 @@ module Admin
 
       def index
         @campaigns = ::Rewards::Campaign.order(id: :desc).page(params[:page]).per(30)
-        @versions = ::Rewards::CampaignVersion.latest.where(campaign_id: @campaigns.select(:id)).index_by(&:campaign_id)
+        @versions = ::Rewards::CampaignVersion.latest.where(campaign_id: @campaigns.select(:id))
+          .includes(model_version: :model).index_by(&:campaign_id)
       end
 
       def new
@@ -33,7 +34,7 @@ module Admin
         source = ::Rewards::Campaign.find(params[:id]).current_version
         @campaign = ::Rewards::Campaign.new
         @version = ::Rewards::CampaignVersion.new(source.attributes.slice(*::Rewards::CampaignVersion::CONFIG_ATTRIBUTES))
-        @version.assign_attributes(name: "Copy of #{source.name}".truncate(120), status: "draft")
+        @version.assign_attributes(name: "Copy of #{source.name}".truncate(120), status: "draft", budget_rupees: nil)
         # A copied schedule may need adjustment if its linked records have changed.
         @campaign.save_version!(@version.attributes.slice(*::Rewards::CampaignVersion::CONFIG_ATTRIBUTES), actor: current_user)
         redirect_to edit_admin_rewards_campaign_path(@campaign), notice: "Draft campaign copied.", status: :see_other
@@ -46,10 +47,19 @@ module Admin
       def options
         response.headers["Cache-Control"] = "no-store"
         assignments = available_assignments(ids(params[:institute_ids]))
-        render json: {
-          assignments: request.post? ? assignment_groups(assignments) : assignments.pluck(:id, :title),
-          questions: available_questions(assignments.where(id: ids(params[:assignment_ids]))).pluck(:id, :title)
-        }
+        options = { questions: available_questions(assignments.where(id: ids(params[:assignment_ids]))).pluck(:id, :title) }
+        unless params[:questions_only] == true
+          options[:assignments] = request.post? ? assignment_groups(assignments) : assignments.pluck(:id, :title)
+        end
+        render json: options
+      end
+
+      def preview
+        response.headers["Cache-Control"] = "no-store"
+        @version = ::Rewards::CampaignVersion.new(campaign_attributes)
+        prepare_budget_preview
+        render json: { population: @participant_count,
+          html: render_to_string(partial: "admin/rewards/budget_preview", formats: [ :html ], locals: @budget_preview) }
       end
 
       private
@@ -59,8 +69,9 @@ module Admin
         campaign_id = campaign.id
         @saved_status = campaign.status || "draft"
         @expected_version_id = params[:expected_version_id]
-        @version = ::Rewards::CampaignVersion.new(campaign_attributes)
-        @campaign.save_version!(@version.attributes.slice(*::Rewards::CampaignVersion::CONFIG_ATTRIBUTES),
+        attributes = campaign_attributes
+        @version = ::Rewards::CampaignVersion.new(attributes)
+        @campaign.save_version!(attributes,
           actor: current_user, expected_version_id: @expected_version_id) do |version|
           confirm_overlaps!(version, campaign_id)
         end
@@ -95,21 +106,46 @@ module Admin
 
       def render_form(status: :ok)
         @saved_status ||= @campaign.status || "draft"
+        @budget_plan = @campaign.budget_plan if @campaign.persisted?
+        if @budget_plan
+          @version.assign_attributes(@budget_plan.campaign_version.attributes.slice(*::Rewards::CampaignVersion::FROZEN_BUDGET_ATTRIBUTES))
+        end
         @institutes = Institute.where(active: true).or(Institute.where(id: @version.institute_ids)).order(:name, :id)
         assignments = available_assignments(@version.institute_ids)
-        @assignment_groups = assignment_groups(assignments)
+        selectable_institute_ids = @budget_plan ? @version.institute_ids : @institutes.reselect(:id).reorder(nil)
+        @available_assignment_groups = assignment_groups(available_assignments(selectable_institute_ids))
+        @assignment_groups = @available_assignment_groups.select { |group| @version.institute_ids.include?(group.fetch(:id)) }
         @questions = available_questions(assignments.where(id: @version.assignment_ids))
         selected_models = @version.calendar.values + [ @version.model_version_id ]
         versions = ::Rewards::ModelVersion.where(status: "active").joins(:model).merge(::Rewards::Model.active)
         @model_versions = ::Rewards::ModelVersion.where(id: versions.select(:id))
-          .or(::Rewards::ModelVersion.where(id: selected_models.compact)).order(:name, id: :desc)
+          .or(::Rewards::ModelVersion.where(id: selected_models.compact)).includes(:model).order(:name, id: :desc)
+        prepare_budget_preview
         render :form, status: status
+      end
+
+      def prepare_budget_preview
+        if @budget_plan
+          summary = @budget_plan.summary
+          @participant_count = summary.fetch("population")
+          @budget_preview = { summary: summary, messages: [] }
+          return
+        end
+
+        @participant_count = @version.assignment_ids.empty? ? 0 : ::Rewards::AssignmentRoster.new(@version).count
+        @budget_preview = { summary: nil, messages: [], empty_message: "Choose assignments and enter a total cash budget to see the distribution." }
+        return unless @version.budgeted? && @version.budget_rupees_before_type_cast.present?
+
+        budget = @version.budget_rupees if @version.valid_budget_rupees?
+        distribution = ::Rewards::BudgetDistribution.new(@version.model_version, budget_rupees: budget,
+          population: @participant_count)
+        @budget_preview = { summary: distribution.summary, messages: distribution.errors.values }
       end
 
       def campaign_attributes
         trigger_fields = ::Rewards::CampaignVersion::TRIGGERS.keys.index_with { [ :enabled, :limit, :time, question_ids: [] ] }
         form = params.require(:reward_campaign).permit(:name, :status, :description, :rules, :starts_on, :ends_on, :reveal_by,
-          :model_version_id, :daily_cap, institute_ids: [], assignment_ids: [], calendar: {},
+          :model_version_id, :daily_cap, :budget_rupees, institute_ids: [], assignment_ids: [], calendar: {},
           triggers: trigger_fields)
         requested_status = params[:confirm_overlap].present? ? "active" : params[:campaign_status]
         form[:status] = requested_status if %w[draft active inactive].include?(requested_status)

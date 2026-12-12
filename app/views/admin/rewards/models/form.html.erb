@@ -1,4 +1,7 @@
-<%= render layout: "rewards/page", locals: { title: @record.persisted? ? "Edit reward model" : "New reward model", admin_navigation: true } do %>
+<% if @record.budgeted? %>
+  <%= render "budget_form" %>
+<% else %>
+<%= render layout: "rewards/page", locals: { title: "Edit reward model", admin_navigation: true } do %>
   <%= render "rewards/errors", messages: @form_errors || @version.errors.full_messages %>
   <%= form_with model: @version, scope: :reward_model,
     url: @record.persisted? ? admin_rewards_model_path(@record) : admin_rewards_models_path,
@@ -91,4 +94,5 @@
     </div>
   <% end %>
 
+<% end %>
 <% end %>

@@ -11,19 +11,43 @@ module Rewards
       @day = ZONE.today
     end
 
-    test "templates install once and require winning values before activation" do
+    test "budgeted templates install once and are ready to use without cash amounts" do
       assert_difference -> { Model.where.not(template_code: nil).count }, 7 do
         2.times { TemplateModels.install!(actor: @admin) }
       end
-      template = Model.find_by!(template_code: "G")
+      template = Model.budgeted.find_by!(template_code: "G")
       version = template.current_version
-      assert_equal 1000, version.outcomes.last["weight"]
-      assert_raises ActiveRecord::RecordInvalid do
-        template.save_version!(name: "G", status: "active", description: "", outcomes: version.outcomes,
-          actor: @admin, expected_version_id: version.id)
-      end
-      assert_equal "draft", template.reload.status
+      assert_equal 9000, version.winning_share
+      assert_equal({ "category" => "Small", "winner_share" => 2700, "budget_share" => 2500 }, version.outcomes.last)
+      assert_nil version.coin_amount
+      assert_equal "active", template.reload.status
       assert_equal 1, template.versions.count
+    end
+
+    test "a budgeted campaign credits its reserved coin and cash outcomes into separate balances" do
+      assignment = linked_assignment
+      section = @institute.sections.create!(name: "Budgeted section", code: "CASH", capacity: 20)
+      user = @institute.users.create!(first_name: "Cash roster", email: "cash-roster@example.com", password: "test-only-123",
+        role: :participant, active: true, section: section)
+      participant = Participant.create!(user: user, institute: @institute, section_id: section.id, enrollment_date: @day)
+      assignment.assignment_participants.create!(participant: participant)
+      model = Model.new(distribution: "budgeted").save_version!(name: "Cash and coins", status: "active", description: "", actor: @admin,
+        winning_share: 5_000, coin_share: BASIS_POINTS, coin_amount: 5,
+        outcomes: [ { "category" => "Jackpot", "winner_share" => 100, "budget_share" => BASIS_POINTS } ])
+      campaign = publish(assignment_ids: [ assignment.id ], model_version_id: model.id, budget_rupees: 200,
+        triggers: { "first_login" => { "limit" => "day" } })
+
+      [ @student, participant ].each do |member|
+        event = CaptureEvent.login(member.user)
+        RewardEventJob.perform_now(member.id)
+        card = Card.find_by!(campaign: campaign, event: event)
+        assert_empty card.wallet.ledger_entries
+        2.times { RevealCard.call(card) }
+        assert_equal card.amount, card.wallet.ledger_entries.where(currency: card.outcome_type).sum(:amount)
+        assert_equal 1, card.wallet.ledger_entries.count
+      end
+      assert_equal({ "coins" => 5, "money" => 20_000 }, LedgerEntry.joins(:card).where(reward_cards: { campaign_id: campaign.id })
+        .group(:currency).sum(:amount))
     end
 
     test "pending event uses the pinned version effective at capture and pause leaves earned cards revealable" do

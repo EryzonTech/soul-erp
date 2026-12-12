@@ -1,0 +1,18 @@
+<div class="reward-ranking-grid">
+  <% @rankings.each do |currency, ranking| %>
+    <% cash = currency == "money" %>
+    <section class="reward-ranking">
+      <h3 class="h6 fw-semibold"><i class="bi <%= cash ? 'bi-wallet2' : 'bi-coin' %>" aria-hidden="true"></i><%= cash ? "Cash earners" : "Coin earners" %></h3>
+      <% if ranking.any? %>
+        <ol class="list-group list-group-numbered">
+          <% ranking.each do |wallet_id, amount| %>
+            <li class="list-group-item d-flex gap-2"><span class="me-auto"><%= @wallets.fetch(wallet_id).participant_name %></span>
+              <strong><%= reward_amount(amount, currency) %></strong></li>
+          <% end %>
+        </ol>
+      <% else %>
+        <p class="small text-muted mb-0">No rewards earned in this period.</p>
+      <% end %>
+    </section>
+  <% end %>
+</div>

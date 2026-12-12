@@ -1,16 +1,18 @@
+<% workspace = local_assigns[:admin_navigation] || local_assigns[:workspace] %>
 <% content_for :styles do %>
   <%= stylesheet_link_tag "scratch_and_win" %>
+  <%= stylesheet_link_tag "reward_admin" if workspace %>
 <% end %>
-<div class="reward-shell<%= ' reward-shell-admin' if local_assigns[:admin_navigation] %>">
+<div class="<%= class_names("reward-shell", "reward-shell-admin" => local_assigns[:admin_navigation], "reward-workspace" => workspace) %>">
   <header class="reward-page-heading">
     <div>
-      <h1 class="h3 fw-bold text-dark mb-1"><%= title %></h1>
+      <h1 class="h3 fw-bold mb-1"><%= title %></h1>
       <% if local_assigns[:description].present? %>
         <p class="small text-muted mb-0"><%= description %></p>
       <% end %>
     </div>
     <% if local_assigns[:action_path] %>
-      <%= link_to action_path, class: "btn btn-primary shadow-sm rounded-3 d-inline-flex align-items-center gap-2" do %>
+      <%= link_to action_path, class: "btn btn-primary d-inline-flex align-items-center gap-2" do %>
         <i class="bi bi-plus-lg" aria-hidden="true"></i><%= action_label %>
       <% end %>
     <% end %>

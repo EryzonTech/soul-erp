@@ -8,7 +8,7 @@ module Rewards
       @filters = filters
     end
 
-    def campaigns(page)
+    def campaigns(page = nil, paginated: true)
       qualified = Match.joins(:event)
       qualified = qualified.where(institute_id: @institute_id) if @institute_id
       qualified = qualified.joins(:campaign_version)
@@ -33,15 +33,16 @@ module Rewards
       relation = Match.with(eligible: eligible, issued: card_stats).from("eligible").joins(join)
         .select("eligible.*", "issued.issued_count", "issued.scratched_count", "issued.expired_count", "issued.money", "issued.coins")
         .order(Arel.sql("eligible.campaign_version_id DESC, eligible.model_version_id, eligible.institute_id, eligible.assignment_id"))
-      paginate(relation, page)
+      paginated ? paginate(relation, page) : relation
     end
 
-    def participants(page)
+    def participants(page = nil, paginated: true)
       relation = cards.group("reward_cards.wallet_id", "reward_cards.assignment_id").select(
         "reward_cards.wallet_id, reward_cards.assignment_id", "MAX(reward_cards.assignment_name) AS assignment_name", *card_metrics
       ).order(Arel.sql("reward_cards.wallet_id, reward_cards.assignment_id"))
-      paginate(Card.from(relation, :participant_stats).select("participant_stats.*")
-        .order(Arel.sql("participant_stats.wallet_id, participant_stats.assignment_id")), page)
+      rows = Card.from(relation, :participant_stats).select("participant_stats.*")
+        .order(Arel.sql("participant_stats.wallet_id, participant_stats.assignment_id"))
+      paginated ? paginate(rows, page) : rows
     end
 
     def rankings(period)

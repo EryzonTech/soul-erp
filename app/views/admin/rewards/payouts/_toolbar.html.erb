@@ -1,0 +1,52 @@
+<div class="reward-payout-toolbar">
+  <details class="reward-panel reward-panel-body reward-payout-settings reward-admin-disclosure" <%= "open" if @filters.values.any?(&:present?) %>>
+    <summary><i class="bi bi-funnel" aria-hidden="true"></i><span>Filter payouts</span><i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
+    <div>
+      <%= form_with url: admin_rewards_payouts_path, method: :get, data: { turbo: false }, class: "row g-3 align-items-end" do %>
+        <div class="col-sm-6 col-xl-3">
+          <%= label_tag :institute_id, "Institute", class: "form-label" %>
+          <%= select_tag :institute_id, options_for_select(@institutes, @filters[:institute_id]), include_blank: "All institutes", class: "form-select" %>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+          <%= label_tag :campaign_id, "Campaign", class: "form-label" %>
+          <%= select_tag :campaign_id, options_for_select(@campaigns, @filters[:campaign_id]), include_blank: "All campaigns", class: "form-select" %>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+          <%= label_tag :participant, "Participant name or ID", class: "form-label" %>
+          <%= search_field_tag :participant, @filters[:participant], class: "form-control" %>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+          <%= label_tag :status, "Payout status", class: "form-label" %>
+          <%= select_tag :status, options_for_select(%w[eligible pending on_hold paid cancelled].map { |status| [status.humanize, status] }, @filters[:status]),
+            include_blank: "All statuses", class: "form-select" %>
+        </div>
+        <div class="col-6 col-xl-3">
+          <%= label_tag :from, "From", class: "form-label" %><%= date_field_tag :from, @filters[:from], class: "form-control" %>
+        </div>
+        <div class="col-6 col-xl-3">
+          <%= label_tag :to, "Through", class: "form-label" %><%= date_field_tag :to, @filters[:to], class: "form-control" %>
+        </div>
+        <div class="col-xl-auto reward-actions">
+          <%= submit_tag "Apply filters", class: "btn btn-primary rounded-3" %>
+          <button type="submit" class="btn reward-admin-button" formaction="<%= admin_rewards_payouts_path(format: :xls) %>">
+            <i class="bi bi-file-earmark-spreadsheet me-1" aria-hidden="true"></i>Export to Excel
+          </button>
+        </div>
+      <% end %>
+      <p class="form-text mt-3 mb-0">Dates filter available credits for eligible wallets and transfer or reservation dates for payout records.</p>
+    </div>
+  </details>
+  <details class="reward-panel reward-panel-body reward-payout-settings reward-admin-disclosure">
+    <summary><i class="bi bi-sliders" aria-hidden="true"></i><span>Payout settings</span>
+      <span class="reward-payout-minimum"><%= reward_amount(@threshold, "money") %> minimum</span><i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
+    <div>
+      <%= form_with url: threshold_admin_rewards_payouts_path, method: :patch, class: "reward-actions align-items-end" do %>
+        <div class="reward-preview-size">
+          <%= label_tag :amount, "Minimum payout (₹)", class: "form-label" %>
+          <%= number_field_tag :amount, BigDecimal(@threshold.to_s).div(100, 12).to_s("F"), min: 0.01, step: 0.01, required: true, class: "form-control" %>
+        </div>
+        <%= submit_tag "Save minimum payout", class: "btn btn-outline-primary rounded-3" %>
+      <% end %>
+    </div>
+  </details>
+</div>

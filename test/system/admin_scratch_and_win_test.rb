@@ -67,14 +67,68 @@ class AdminScratchAndWinTest < ApplicationSystemTestCase
     assert_no_field "Day 1", exact: true
   end
 
-  test "reward model editor totals probabilities as values change" do
-    visit new_admin_rewards_model_path
+  test "existing probability model editor still totals probabilities as values change" do
+    version = Rewards::Model.new.save_version!(name: "Existing probability model", status: "active", description: "",
+      actor: users(:master_admin), outcomes: [ { "kind" => "better_luck", "weight" => 10_000, "minimum" => 0, "maximum" => 0 } ])
+    visit edit_admin_rewards_model_path(version.model)
     assert_selector ".reward-probability-total[data-complete='true']", text: "100% of 100%"
     fill_in "Probability (%)", with: "75"
     assert_selector ".reward-probability-total[data-complete='false']", text: "75% of 100%"
     click_button "Add outcome"
     find_all("[data-rewards-model-target='probability']").last.set("25")
     assert_selector ".reward-probability-total[data-complete='true']", text: "100% of 100%"
+  end
+
+  test "cash model preview recalculates sample payouts and coin coverage on desktop and mobile" do
+    Rewards::TemplateModels.install!(actor: users(:master_admin))
+    model = Rewards::Model.budgeted.find_by!(template_code: "G")
+    visit edit_admin_rewards_model_path(model)
+    assert_field "Sample budget (₹)", with: ""
+    assert_field "Sample participants", with: ""
+    click_button "Load example"
+    assert_selector "[data-budget-allocated='1000']"
+    assert_selector "tr", text: /Major\s+25\s+₹180\s+20 × ₹7\s+5 × ₹8/
+
+    page.current_window.resize_to(420, 850)
+    fill_in "Coin recipients (%)", with: "50"
+    fill_in "Coins per recipient", with: "5"
+    assert_selector ".reward-budget-legend", text: /Cash\s*114\s*Coins\s*10\s*Better Luck\s*76/
+    assert_text "50 coins total"
+    fill_in "Sample budget (₹)", with: "1237"
+    assert_selector "[data-budget-allocated='1237']"
+    click_button "Save model version"
+    assert_current_path admin_rewards_models_path
+    assert_equal 5, model.current_version.coin_amount
+  end
+
+  test "cash campaign shows its live roster and blank budget before reserving the distribution" do
+    institute = institutes(:two)
+    institute.update_columns(active: true)
+    day = Rewards::ZONE.today
+    assignment = institute.assignments.create!(title: "Browser cash assignment", assignment_type: "individual",
+      start_date: day, end_date: day + 7, active: true)
+    assignment.assignment_participants.create!(participant: participants(:two))
+    version = Rewards::Model.new(distribution: "budgeted").save_version!(name: "Browser cash model", status: "active",
+      description: "", winning_share: 10_000, coin_share: 0, actor: users(:master_admin),
+      outcomes: [ { "category" => "Jackpot", "winner_share" => 10_000, "budget_share" => 10_000 } ])
+
+    visit new_admin_rewards_campaign_path
+    fill_in "Campaign name", with: "Browser campaign allocation"
+    check institute.name
+    check assignment.title
+    assert_selector "[data-rewards-budget-target='population']", text: "1"
+    fill_in "First day to earn", with: day
+    fill_in "Last day to earn", with: day + 2
+    select "Browser cash model · version #{version.id}", from: "Reward model"
+    assert_field "Total cash budget (₹)", with: ""
+    fill_in "Total cash budget (₹)", with: "543"
+    assert_selector "[data-budget-allocated='543']"
+    click_button "Activate campaign"
+    assert_current_path admin_rewards_root_path
+    click_link "Browser campaign allocation"
+    assert_selector "h3", text: "Reserved distribution"
+    assert_selector "[data-budget-allocated='543']"
+    assert_field "Total cash budget (₹)", with: "543", disabled: true
   end
 
   test "campaign pickers select all and group matching assignment names by institute" do
@@ -157,6 +211,51 @@ class AdminScratchAndWinTest < ApplicationSystemTestCase
     uncheck "Select all assignments"
     within(north_group) { assert_checked_field north_assignment.title }
     within(south_group) { assert_unchecked_field south_assignment.title }
+  end
+
+  test "assignments and select all are ready before the questions request finishes" do
+    north = institutes(:one)
+    south = institutes(:two)
+    north.update_columns(active: true, name: "Northern institute")
+    south.update_columns(active: true, name: "Southern institute")
+    day = Rewards::ZONE.today
+    north_assignment = assignments(:one)
+    south_assignment = assignments(:two)
+    north_assignment.update_columns(title: "Northern checklist", active: true, start_date: day, end_date: day + 7)
+    south_assignment.update_columns(title: "Southern checklist", active: true, start_date: day, end_date: day + 7)
+    question = south.questions.create!(title: "Southern checklist question", question_type: "short_answer", active: true)
+    south_assignment.assignment_questions.create!(question: question)
+
+    visit new_admin_rewards_campaign_path
+    select "Answer a selected question", from: "Add another trigger"
+    page.execute_script <<~JS
+      const optionsUrl = document.querySelector("[data-rewards-options-url-value]").dataset.rewardsOptionsUrlValue;
+      const originalFetch = window.fetch.bind(window);
+      const optionsGate = new Promise(resolve => { window.releaseRewardOptions = resolve; });
+      window.fetch = (url, options) => url === optionsUrl
+        ? optionsGate.then(() => originalFetch(url, options))
+        : originalFetch(url, options);
+    JS
+
+    check north.name
+    check south.name
+    assert_field south_assignment.title
+    assert_field "Select all assignments", disabled: false
+    check "Select all assignments"
+    assert_checked_field north_assignment.title
+    assert_checked_field south_assignment.title
+    assert_no_field question.title, wait: 0
+    page.execute_script("window.releaseRewardOptions()")
+    assert_field question.title
+
+    fill_in "Last day to earn", with: day + 8
+    assert_field "Select all assignments", disabled: true
+    assert_text "No assignments qualify for Select all with these dates."
+    fill_in "Last day to earn", with: day + 7
+    assert_checked_field "Select all assignments"
+    uncheck "Select all assignments"
+    assert_unchecked_field north_assignment.title
+    assert_unchecked_field south_assignment.title
   end
 
   test "admin can acknowledge an overlapping campaign and activate it" do

@@ -1,92 +1,50 @@
 <%= render layout: "rewards/page", locals: { title: "Cash payouts", admin_navigation: true,
   description: "Reserve a participant’s balance, make the UPI transfer, then record the payment here." } do %>
   <div class="reward-flow">
-    <% unless %w[paid cancelled].include?(@filters[:status]) %>
-      <section class="reward-panel" aria-labelledby="reward-payout-queue">
-        <header class="reward-panel-heading"><h2 id="reward-payout-queue" class="h5 fw-semibold">Needs action</h2></header>
-        <% if @open_payouts.any? %>
-          <%= render partial: "payout", collection: @open_payouts %>
-          <% if @open_payouts.total_pages > 1 %><div class="reward-pagination"><%= paginate @open_payouts, param_name: :open_page %></div><% end %>
-        <% end %>
-        <% @eligible.each do |wallet| %>
-          <article class="reward-payout-card d-flex flex-wrap justify-content-between align-items-center gap-3">
-            <div>
-              <h3 class="h6 fw-semibold mb-1"><%= wallet.participant_name %></h3>
-              <p class="small text-muted mb-0"><%= wallet.institute_name %></p>
-            </div>
-            <div class="reward-actions">
-              <strong><%= reward_amount(wallet.cash_balance, "money") %></strong>
-              <%= button_to "Reserve balance", admin_rewards_payouts_path, params: { wallet_id: wallet.id }, class: "btn btn-sm btn-primary rounded-3" %>
-            </div>
-          </article>
-        <% end %>
-        <% if @eligible.total_pages > 1 %><div class="reward-pagination"><%= paginate @eligible, param_name: :eligible_page %></div><% end %>
-        <% if @open_payouts.empty? && @eligible.empty? %>
-          <%= render "rewards/empty_state", icon: "bi-wallet2", title: "No payouts need action" %>
-        <% end %>
-      </section>
-    <% end %>
+    <%= render "toolbar" %>
 
-    <% unless %w[eligible pending on_hold].include?(@filters[:status]) %>
-      <section class="reward-panel" aria-labelledby="reward-payout-history">
-        <header class="reward-panel-heading"><h2 id="reward-payout-history" class="h5 fw-semibold">Payment history</h2></header>
-        <% if @history.any? %>
-          <%= render partial: "payout", collection: @history %>
-          <% if @history.total_pages > 1 %><div class="reward-pagination"><%= paginate @history, param_name: :payout_page %></div><% end %>
-        <% else %>
-          <%= render "rewards/empty_state", icon: "bi-receipt", title: "No completed or cancelled payouts match these filters" %>
-        <% end %>
-      </section>
-    <% end %>
+    <div class="reward-payout-columns">
+      <% unless %w[paid cancelled].include?(@filters[:status]) %>
+        <section class="reward-panel" aria-labelledby="reward-payout-queue">
+          <header class="reward-panel-heading"><h2 id="reward-payout-queue" class="h5 fw-semibold">Needs action</h2>
+            <span class="reward-admin-icon" aria-hidden="true"><i class="bi bi-wallet2"></i></span>
+          </header>
+          <% if @open_payouts.any? %>
+            <%= render partial: "payout", collection: @open_payouts %>
+            <% if @open_payouts.total_pages > 1 %><div class="reward-pagination"><%= paginate @open_payouts, param_name: :open_page %></div><% end %>
+          <% end %>
+          <% @eligible.each do |wallet| %>
+            <article class="reward-payout-card reward-payout-eligible">
+              <div>
+                <h3 class="h6 fw-semibold mb-1"><%= wallet.participant_name %></h3>
+                <p class="small text-muted mb-0"><%= wallet.institute_name %></p>
+              </div>
+              <div class="reward-actions">
+                <strong class="reward-payout-amount"><%= reward_amount(wallet.cash_balance, "money") %></strong>
+                <%= button_to "Reserve balance", admin_rewards_payouts_path, params: { wallet_id: wallet.id }, class: "btn btn-sm btn-primary rounded-3" %>
+              </div>
+            </article>
+          <% end %>
+          <% if @eligible.total_pages > 1 %><div class="reward-pagination"><%= paginate @eligible, param_name: :eligible_page %></div><% end %>
+          <% if @open_payouts.empty? && @eligible.empty? %>
+            <%= render "rewards/empty_state", icon: "bi-wallet2", title: "No payouts need action" %>
+          <% end %>
+        </section>
+      <% end %>
 
-    <details class="reward-panel reward-panel-body reward-payout-settings" <%= "open" if @filters.values.any?(&:present?) %>>
-      <summary>Filter payouts</summary>
-      <div>
-        <%= form_with url: admin_rewards_payouts_path, method: :get, data: { turbo: false }, class: "row g-3 align-items-end" do %>
-          <div class="col-sm-6 col-xl-3">
-            <%= label_tag :institute_id, "Institute", class: "form-label" %>
-            <%= select_tag :institute_id, options_for_select(@institutes, @filters[:institute_id]), include_blank: "All institutes", class: "form-select" %>
-          </div>
-          <div class="col-sm-6 col-xl-3">
-            <%= label_tag :campaign_id, "Campaign", class: "form-label" %>
-            <%= select_tag :campaign_id, options_for_select(@campaigns, @filters[:campaign_id]), include_blank: "All campaigns", class: "form-select" %>
-          </div>
-          <div class="col-sm-6 col-xl-3">
-            <%= label_tag :participant, "Participant name or ID", class: "form-label" %>
-            <%= search_field_tag :participant, @filters[:participant], class: "form-control" %>
-          </div>
-          <div class="col-sm-6 col-xl-3">
-            <%= label_tag :status, "Payout status", class: "form-label" %>
-            <%= select_tag :status, options_for_select(%w[eligible pending on_hold paid cancelled].map { |status| [status.humanize, status] }, @filters[:status]),
-              include_blank: "All statuses", class: "form-select" %>
-          </div>
-          <div class="col-6 col-xl-3">
-            <%= label_tag :from, "From", class: "form-label" %><%= date_field_tag :from, @filters[:from], class: "form-control" %>
-          </div>
-          <div class="col-6 col-xl-3">
-            <%= label_tag :to, "Through", class: "form-label" %><%= date_field_tag :to, @filters[:to], class: "form-control" %>
-          </div>
-          <div class="col-xl-auto reward-actions">
-            <%= submit_tag "Apply filters", class: "btn btn-primary rounded-3" %>
-            <button type="submit" class="btn btn-outline-secondary rounded-3" formaction="<%= admin_rewards_payouts_path(format: :xls) %>">
-              <i class="bi bi-file-earmark-spreadsheet me-1" aria-hidden="true"></i>Export to Excel
-            </button>
-          </div>
-        <% end %>
-        <p class="form-text mt-3 mb-0">Dates filter available credits for eligible wallets and transfer or reservation dates for payout records.</p>
-      </div>
-    </details>
-    <details class="reward-panel reward-panel-body reward-payout-settings">
-      <summary>Payout settings</summary>
-      <div>
-        <%= form_with url: threshold_admin_rewards_payouts_path, method: :patch, class: "reward-actions align-items-end" do %>
-          <div class="reward-preview-size">
-            <%= label_tag :amount, "Minimum payout (₹)", class: "form-label" %>
-            <%= number_field_tag :amount, BigDecimal(@threshold.to_s).div(100, 12).to_s("F"), min: 0.01, step: 0.01, required: true, class: "form-control" %>
-          </div>
-          <%= submit_tag "Save minimum payout", class: "btn btn-outline-primary rounded-3" %>
-        <% end %>
-      </div>
-    </details>
+      <% unless %w[eligible pending on_hold].include?(@filters[:status]) %>
+        <section class="reward-panel" aria-labelledby="reward-payout-history">
+          <header class="reward-panel-heading"><h2 id="reward-payout-history" class="h5 fw-semibold">Payment history</h2>
+            <span class="reward-admin-icon" aria-hidden="true"><i class="bi bi-receipt"></i></span>
+          </header>
+          <% if @history.any? %>
+            <%= render partial: "payout", collection: @history %>
+            <% if @history.total_pages > 1 %><div class="reward-pagination"><%= paginate @history, param_name: :payout_page %></div><% end %>
+          <% else %>
+            <%= render "rewards/empty_state", icon: "bi-receipt", title: "No completed or cancelled payouts match these filters" %>
+          <% end %>
+        </section>
+      <% end %>
+    </div>
   </div>
 <% end %>

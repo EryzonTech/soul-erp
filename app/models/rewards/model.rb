@@ -6,14 +6,22 @@ module Rewards
 
     validates :name, presence: true, length: { maximum: 120 }
     validates :status, inclusion: { in: %w[draft active inactive] }
+    validates :distribution, inclusion: { in: %w[probability budgeted] }
+    attr_readonly :distribution
 
     scope :active, -> { where(status: "active") }
+    scope :budgeted, -> { where(distribution: "budgeted") }
+
+    def budgeted?
+      distribution == "budgeted"
+    end
 
     def current_version
       versions.order(id: :desc).first
     end
 
-    def save_version!(name:, status:, description:, outcomes:, actor:, expected_version_id: nil)
+    def save_version!(name:, status:, description:, outcomes:, actor:, expected_version_id: nil,
+      winning_share: nil, coin_share: nil, coin_amount: nil)
       Setting.with_configuration_lock do
         if persisted?
           lock!
@@ -22,7 +30,8 @@ module Rewards
         end
         previous_status = self.status
         update!(name: name, status: status)
-        version = versions.create!(name: name, status: status, description: description, outcomes: outcomes)
+        version = versions.create!(name: name, status: status, description: description, outcomes: outcomes,
+          winning_share: winning_share, coin_share: coin_share, coin_amount: coin_amount)
         if previous_status == "active" && status != "active" && CampaignVersion.active_using_model?(id)
           errors.add(:status, "is in use by an active campaign")
           raise ActiveRecord::RecordInvalid, self

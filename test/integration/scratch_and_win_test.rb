@@ -59,16 +59,20 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "master admin previews and configures versioned models and campaigns through the portal" do
+  test "master admin can still preview and edit a legacy model and campaign through the portal" do
+    original = Rewards::Model.new.save_version!(name: "Legacy model", status: "active", description: "", actor: @admin,
+      outcomes: [ { "kind" => "better_luck", "weight" => 10_000, "minimum" => 0, "maximum" => 0 } ])
+    model = original.model
     sign_in @admin
-    get new_admin_rewards_model_path
+    get edit_admin_rewards_model_path(model)
     assert_response :success
     assert_select 'nav[aria-label="Reward System"] [aria-current="page"]', count: 1, text: "Reward models"
     outcomes = { "0" => { kind: "money", category: "Prize", probability: "25", minimum: "120.50" },
       "1" => { kind: "better_luck", probability: "75" } }
     form = { name: "Portal model", status: "active", outcomes: outcomes }
     assert_no_difference "Rewards::Model.count" do
-      post preview_admin_rewards_models_path, params: { reward_model: form, population: 1000 }
+      post preview_admin_rewards_models_path, params: { editing_id: model.id, expected_version_id: original.id,
+        reward_model: form, population: 1000 }
     end
     assert_response :success
     assert_select "#reward-model-preview h2", text: /Expected results for 1,000/
@@ -76,16 +80,15 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
 
     invalid_form = form.deep_dup
     invalid_form[:outcomes]["1"][:probability] = "76"
-    assert_no_difference "Rewards::Model.count" do
-      post admin_rewards_models_path, params: { reward_model: invalid_form }
+    assert_no_difference "Rewards::ModelVersion.count" do
+      patch admin_rewards_model_path(model), params: { reward_model: invalid_form, expected_version_id: original.id }
     end
     assert_response :unprocessable_entity
     assert_includes response.body, "100%"
 
-    post admin_rewards_models_path, params: { reward_model: form }
+    patch admin_rewards_model_path(model), params: { reward_model: form, expected_version_id: original.id }
     assert_redirected_to admin_rewards_models_path
-    model = Rewards::Model.find_by!(name: form[:name])
-    version = model.current_version
+    version = model.reload.current_version
     assert_equal 12_050, version.outcomes.first["minimum"]
 
     get new_admin_rewards_campaign_path
@@ -113,10 +116,106 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
     post duplicate_admin_rewards_campaign_path(campaign)
     assert_response :see_other
     assert_equal "draft", Rewards::Campaign.find_by!(name: "Copy of Portal campaign").status
-    post duplicate_admin_rewards_model_path(model)
-    assert_response :see_other
-    assert_equal "draft", Rewards::Model.find_by!(name: "Copy of Portal model").status
+    assert_no_difference "Rewards::Model.count" do
+      post duplicate_admin_rewards_model_path(model)
+      assert_redirected_to admin_rewards_models_path
+    end
     assert Rewards::Audit.exists?(subject_type: "Rewards::Campaign", subject_id: campaign.id, actor_id: @admin.id)
+  end
+
+  test "cash model preview is temporary and campaign activation reserves the deduplicated assignment roster" do
+    assignment, = make_assignment
+    section = @institute.sections.create!(name: "Cash class", code: "CASH", capacity: 20)
+    @user.update_columns(section_id: section.id)
+    class_assignment = @institute.assignments.create!(title: "Class assignment", start_date: @day - 1, end_date: @day + 7,
+      assignment_type: "section", active: true)
+    class_assignment.assignment_sections.create!(section: section)
+    sign_in @admin
+
+    get admin_rewards_models_path
+    assert_select "a", text: "New reward model", count: 1
+    assert_select "a", text: "New probability model", count: 0
+    get new_admin_rewards_model_path(distribution: "probability")
+    assert_select "h1", text: "New reward model"
+    assert_select "label", text: "Coin recipients (%)"
+    assert_no_difference "Rewards::Model.count" do
+      post admin_rewards_models_path, params: { reward_model: { name: "Probability model", status: "active", distribution: "probability",
+        outcomes: { "0" => { kind: "better_luck", probability: "100" } } } }
+      assert_response :unprocessable_entity
+    end
+
+    model_form = { name: "Cash model", status: "active", winning_share: "100.00", coin_share: "0",
+      outcomes: { "0" => { category: "Cash prize", winner_share: "50", budget_share: "100" } } }
+    assert_no_difference "Rewards::Model.count" do
+      post preview_admin_rewards_models_path(live: 1), params: { reward_model: model_form, sample_budget: "1000", sample_population: "200" }
+      assert_response :success
+      assert_select "[data-budget-allocated='1000']"
+    end
+    post admin_rewards_models_path, params: { reward_model: model_form, sample_budget: "1000", sample_population: "200" }
+    assert_redirected_to admin_rewards_models_path
+    model = Rewards::Model.find_by!(name: "Cash model").current_version
+    assert_equal 10_000, model.winning_share
+    assert_nil model.coin_amount
+    post duplicate_admin_rewards_model_path(model.model)
+    copy = Rewards::Model.budgeted.find_by!(name: "Copy of Cash model")
+    assert_redirected_to edit_admin_rewards_model_path(copy)
+    assert_equal model.outcomes, copy.current_version.outcomes
+
+    get new_admin_rewards_campaign_path
+    assert_select "input[name='reward_campaign[budget_rupees]']:not([value])"
+    form = { name: "Budgeted campaign", status: "draft", institute_ids: [ @institute.id ], assignment_ids: [ assignment.id, class_assignment.id ],
+      starts_on: @day, ends_on: @day + 7, model_version_id: model.id, budget_rupees: "127",
+      triggers: { first_login: { enabled: "1", limit: "day" } } }
+    post preview_admin_rewards_campaigns_path, params: { reward_campaign: form }
+    assert_response :success
+    assert_equal 1, response.parsed_body.fetch("population")
+    assert_includes response.parsed_body.fetch("html"), "₹127"
+
+    assert_no_difference [ "Rewards::Campaign.count", "Rewards::BudgetPlan.count" ] do
+      post admin_rewards_campaigns_path, params: { campaign_status: "active", reward_campaign: form.merge(budget_rupees: "127.50") }
+      assert_response :unprocessable_entity
+    end
+    assert_difference [ "Rewards::BudgetPlan.count", "Rewards::BudgetEntry.count" ], 1 do
+      post admin_rewards_campaigns_path, params: { campaign_status: "active", reward_campaign: form }
+      assert_redirected_to admin_rewards_root_path
+    end
+    campaign = Rewards::Campaign.find_by!(name: "Budgeted campaign")
+    original = campaign.current_version
+    plan = campaign.budget_plan
+    assert_equal 127, plan.summary["allocated_rupees"]
+    assert_equal 12_700, plan.entries.sole.amount
+
+    patch admin_rewards_campaign_path(campaign), params: { expected_version_id: original.id,
+      campaign_status: "active", reward_campaign: form.merge(budget_rupees: "128") }
+    assert_response :unprocessable_entity
+    assert_equal original.id, campaign.reload.current_version.id
+    assert_select "input[name='reward_campaign[budget_rupees]'][type='number'][value='127'][disabled]"
+
+    newcomer = User.create!(first_name: "New", last_name: "Participant", email: "new-cash-participant@example.com", role: "participant",
+      active: true, institute: @institute, section: section, password: "test-password-123")
+    participant = Participant.create!(user: newcomer, institute: @institute, section_id: section.id, enrollment_date: @day)
+    assert_equal 2, Rewards::AssignmentRoster.new(original).count
+    assert_not plan.entries.exists?(participant_id: participant.id)
+
+    patch admin_rewards_campaign_path(campaign), params: { expected_version_id: original.id,
+      campaign_status: "inactive", reward_campaign: form }
+    assert_redirected_to admin_rewards_root_path
+    paused = campaign.reload.current_version
+    assert_equal "inactive", paused.status
+    assert_no_difference [ "Rewards::BudgetPlan.count", "Rewards::BudgetEntry.count" ] do
+      patch admin_rewards_campaign_path(campaign), params: { expected_version_id: paused.id,
+        campaign_status: "active", reward_campaign: form }
+      assert_redirected_to admin_rewards_root_path
+    end
+    assert_equal plan.id, campaign.reload.budget_plan.id
+    event = Rewards::CaptureEvent.login(newcomer)
+    RewardEventJob.perform_now(participant.id)
+    assert_not Rewards::Card.exists?(campaign: campaign, event: event)
+
+    post duplicate_admin_rewards_campaign_path(campaign)
+    duplicate = Rewards::Campaign.find_by!(name: "Copy of Budgeted campaign")
+    assert_nil duplicate.current_version.budget_rupees
+    assert_nil duplicate.budget_plan
   end
 
   test "explicit login earns a hidden outcome and reveal credits it once" do
@@ -461,6 +560,60 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
     assert_response :redirect
   end
 
+  test "report PDF exports all matching rows and preserves institute access" do
+    campaign = make_campaign(name: "PDF campaign", triggers: { "first_login" => { "limit" => "day" } })
+    Rewards::CaptureEvent.login(@user)
+    RewardEventJob.perform_now(@student.id)
+    base = Rewards::Card.find_by!(campaign: campaign)
+    Rewards::RevealCard.call(base)
+    31.times do |index|
+      event = base.event.dup
+      event.assign_attributes(first_login: false, source_key: "pdf-#{index}", assignment_id: index + 1,
+        assignment_name: "PDF assignment #{index + 1}")
+      event.save!
+      card = base.dup
+      card.assign_attributes(event: event, assignment_id: event.assignment_id, assignment_name: event.assignment_name)
+      card.save!
+      Rewards::Match.create!(event: event, campaign_version: base.campaign_version, model_version: base.model_version,
+        institute_id: @institute.id)
+    end
+    sign_in @admin
+    get admin_rewards_reports_path
+    assert_select "form button[formaction=?]", admin_rewards_reports_path(format: :pdf), text: "Download PDF"
+
+    print_html = nil
+    renderer = ->(html, **) { print_html = Nokogiri::HTML(html); "%PDF-test" }
+    FerrumPdfGenerator.stub(:render, renderer) do
+      get admin_rewards_reports_path(format: :pdf), params: { campaign_id: campaign.id, from: @day, to: @day,
+        assignment_id: "", campaign_page: 2, participant_page: 2 }
+      assert_response :success
+      assert_equal "application/pdf", response.media_type
+      assert_includes response.headers["Content-Disposition"], "attachment"
+      assert_includes response.headers["Cache-Control"], "no-store"
+      assert_equal 32, print_html.css(".reward-report-campaigns tbody tr").size
+      assert_equal 32, print_html.css(".reward-report-participants tbody tr").size
+      assert_includes print_html.text, "PDF assignment 31"
+      assert_includes print_html.text, "Top 5 earners"
+      assert_equal [ "Institute", "Campaign", "From", "Through" ], print_html.css(".report-filters dt").map(&:text)
+
+      get admin_rewards_reports_path(format: :pdf), params: { campaign_id: "", to: @day - 1 }
+      assert_response :success
+      assert_includes print_html.text, "No campaign activity matches these filters."
+      assert_empty print_html.css(".reward-report-participants tbody tr")
+
+      sign_out @admin
+      sign_in users(:one)
+      get institute_admin_rewards_path(format: :pdf), params: { institute_id: @institute.id }
+      assert_response :success
+      assert_equal institutes(:one).name, print_html.at_css(".report-filters dd").text
+      assert_not_includes print_html.text, campaign.name
+      assert_empty print_html.css(".reward-report-participants tbody tr")
+    end
+
+    get admin_rewards_reports_path(format: :pdf)
+    assert_response :redirect
+  end
+
   test "only the assigned operator can act on a payout until a confirmed handoff" do
     next_operator = User.create!(role: :master_admin, username: "second-payout-admin", password: "Test-password-only-123",
       first_name: "Second operator", active: true)
@@ -515,6 +668,9 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
     starter = Rewards::Model.new(template_code: "A")
     draft = starter.save_version!(name: "Renamed A", status: "draft", description: "Our prize mix", actor: @admin,
       outcomes: [ { "kind" => "coins", "weight" => 10_000, "minimum" => 25, "maximum" => 25 } ])
+    cash_starter = Rewards::Model.new(template_code: "A", distribution: "budgeted")
+    cash_version = cash_starter.save_version!(name: "Edited cash A", status: "active", description: "", actor: @admin,
+      winning_share: 3_000, coin_share: 0, outcomes: [ { "category" => "Jackpot", "winner_share" => 100, "budget_share" => 10_000 } ])
     sign_in users(:one)
     assert_no_difference "Rewards::Model.count" do
       post install_templates_admin_rewards_models_path
@@ -528,10 +684,11 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
       post install_templates_admin_rewards_models_path
       assert_redirected_to admin_rewards_models_path
     end
-    assert_equal ("A".."G").to_a, Rewards::Model.where.not(template_code: nil).order(:template_code).pluck(:template_code)
+    assert_equal ("A".."G").to_a, Rewards::Model.budgeted.order(:template_code).pluck(:template_code)
     assert_equal draft.id, starter.current_version.id
     assert_equal "Renamed A", starter.reload.name
-    assert Rewards::Audit.exists?(actor_id: @admin.id, subject_id: Rewards::Model.find_by!(template_code: "G").id, subject_type: "Rewards::Model")
+    assert_equal cash_version.id, cash_starter.current_version.id
+    assert Rewards::Audit.exists?(actor_id: @admin.id, subject_id: Rewards::Model.budgeted.find_by!(template_code: "G").id, subject_type: "Rewards::Model")
     follow_redirect!
     assert_select "button", text: "Install A–G templates", count: 0
     assert_no_difference [ "Rewards::ModelVersion.count", "Rewards::Audit.count" ] do

@@ -1,0 +1,79 @@
+require "test_helper"
+
+module Rewards
+  class BudgetDistributionTest < ActiveSupport::TestCase
+    setup do
+      TemplateModels.install!(actor: users(:master_admin))
+    end
+
+    test "each BeYa preset allocates the entire sample budget across sequential winners" do
+      expected = {
+        "A" => [ 60, [ 1, 2, 2, 5, 5 ], [ 700, 150, 70, 50, 30 ] ],
+        "B" => [ 70, [ 1, 3, 4, 6, 6 ], [ 550, 200, 100, 80, 70 ] ],
+        "C" => [ 80, [ 1, 4, 6, 8, 7 ], [ 450, 200, 150, 100, 100 ] ],
+        "D" => [ 90, [ 1, 6, 8, 9, 9 ], [ 350, 200, 180, 140, 130 ] ],
+        "E" => [ 120, [ 1, 10, 16, 15, 14 ], [ 250, 200, 200, 180, 170 ] ],
+        "F" => [ 140, [ 1, 13, 22, 20, 17 ], [ 200, 180, 200, 210, 210 ] ],
+        "G" => [ 180, [ 1, 25, 33, 31, 24 ], [ 120, 180, 200, 250, 250 ] ]
+      }
+      expected.each do |code, (eligible, winners, allocations)|
+        distribution = calculate(code)
+        assert distribution.valid?, distribution.errors.inspect
+        summary = distribution.summary
+        assert_equal eligible, summary["eligible_count"], code
+        assert_equal winners, summary["tiers"].pluck("winners"), code
+        assert_equal allocations, summary["tiers"].pluck("allocation"), code
+        assert_equal 1_000, summary["allocated_rupees"], code
+        cash = outcomes(distribution).select { |row| row[:outcome_type] == "money" }
+        assert_equal winners.sum, cash.size, code
+        assert_equal 100_000, cash.sum { |row| row[:amount] }, code
+      end
+    end
+
+    test "G splits whole-rupee prizes and applies coins only to the outside group" do
+      model = Model.budgeted.find_by!(template_code: "G")
+      original = model.current_version
+      version = model.save_version!(name: "G with coins", description: "", status: "active", actor: users(:master_admin),
+        expected_version_id: original.id, outcomes: original.outcomes, winning_share: original.winning_share, coin_share: 5_000, coin_amount: 5)
+      distribution = BudgetDistribution.new(version, budget_rupees: 1_000, population: 200)
+      rows = outcomes(distribution)
+      assert_equal({ "money" => 114, "coins" => 10, "better_luck" => 76 }, rows.pluck(:outcome_type).tally)
+      assert_equal 50, rows.select { |row| row[:outcome_type] == "coins" }.sum { |row| row[:amount] }
+      assert_equal({ 700 => 20, 800 => 5 }, rows.select { |row| row[:category] == "Major" }.pluck(:amount).tally)
+      assert_equal({ 600 => 31, 700 => 2 }, rows.select { |row| row[:category] == "Standard" }.pluck(:amount).tally)
+      assert_equal({ 800 => 29, 900 => 2 }, rows.select { |row| row[:category] == "Entry" }.pluck(:amount).tally)
+      assert_equal({ 1000 => 14, 1100 => 10 }, rows.select { |row| row[:category] == "Small" }.pluck(:amount).tally)
+      assert_equal 200, rows.pluck(:participant_id).uniq.size
+      assert_equal 1_237, calculate("G", budget: 1_237).summary["allocated_rupees"]
+    end
+
+    test "empty tiers redistribute proportionally and infeasible allocations are rejected" do
+      distribution = calculate("A", population: 80)
+      assert_equal [ 824, 0, 82, 59, 35 ], distribution.summary["tiers"].pluck("allocation")
+      assert_equal 1_000, distribution.summary["allocated_rupees"]
+      assert calculate("A", population: 1).errors.key?(:assignment_ids)
+      assert calculate("A", budget: 1).errors.key?(:budget_rupees)
+    end
+
+    test "fractional tier allocation ties favor tier order" do
+      model = Model.new(distribution: "budgeted").save_version!(name: "Two equal tiers", status: "active", description: "",
+        winning_share: 10_000, coin_share: 0, actor: users(:master_admin), outcomes: [
+          { "category" => "First", "winner_share" => 5_000, "budget_share" => 5_000 },
+          { "category" => "Second", "winner_share" => 10_000, "budget_share" => 5_000 }
+        ])
+      distribution = BudgetDistribution.new(model, budget_rupees: 3, population: 2)
+      assert_equal [ 2, 1 ], distribution.summary["tiers"].pluck("allocation")
+    end
+
+    private
+
+    def calculate(code, budget: 1_000, population: 200)
+      version = Model.budgeted.find_by!(template_code: code).current_version
+      BudgetDistribution.new(version, budget_rupees: budget, population: population)
+    end
+
+    def outcomes(distribution)
+      distribution.outcomes_for((1..200).map { |id| [ id, 1 ] })
+    end
+  end
+end

@@ -1,0 +1,65 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  color: #241935;
+  font: 10pt/1.35 Roboto, Malayalam, Devanagari, Arabic, sans-serif;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.report-header {
+  margin-bottom: 16pt;
+  padding: 15pt 18pt 13pt;
+  border-left: 4pt solid #5834a4;
+  background: #f4effa;
+  break-inside: avoid;
+}
+
+h1 { margin: 0; font-size: 24pt; line-height: 1.12; }
+.report-header p { margin: 4pt 0 9pt; color: #655c71; }
+.report-filters { display: flex; flex-wrap: wrap; gap: 5pt 16pt; margin: 0; }
+.report-filters dt { font-size: 8pt; color: #655c71; }
+.report-filters dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+section { margin-bottom: 15pt; }
+h2 { margin: 0 0 5pt; font-size: 13pt; break-after: avoid; }
+h2 span { margin-left: 6pt; font-size: 9pt; font-weight: 400; color: #655c71; }
+.report-empty { margin: 0; padding: 8pt; color: #655c71; border: 1px solid #e7e1ee; }
+
+.reward-report-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 8pt; }
+.reward-report-table thead { display: table-header-group; background: #eee7fa; }
+.reward-report-table tr { break-inside: avoid; }
+.reward-report-table tbody tr:nth-child(even) { background: #f8f6fb; }
+.reward-report-table th, .reward-report-table td {
+  padding: 4pt 4.5pt;
+  border-bottom: 1px solid #e7e1ee;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.reward-report-table .text-end { text-align: right; font-variant-numeric: tabular-nums; }
+.reward-report-table thead th { overflow-wrap: normal; }
+.reward-report-campaigns th:nth-child(1) { width: 14%; }
+.reward-report-campaigns th:nth-child(n+2):nth-child(-n+4) { width: 12%; }
+.reward-report-campaigns th:nth-child(5) { width: 11%; }
+.reward-report-campaigns th:is(:nth-child(6), :nth-child(7), :nth-child(9)) { width: 5.5%; }
+.reward-report-campaigns th:nth-child(8) { width: 6.5%; }
+.reward-report-campaigns th:nth-child(n+10) { width: 8%; }
+.reward-report-participants th:nth-child(-n+3) { width: 15%; }
+.reward-report-participants th:nth-child(n+4):nth-child(-n+6) { width: 6%; }
+.reward-report-version, .reward-report-date { display: block; }
+.reward-report-version { color: #655c71; font-size: 7.5pt; font-weight: 400; }
+
+.reward-ranking-grid { display: flex; gap: 10pt; break-inside: avoid; }
+.reward-ranking {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 8pt 10pt;
+  border: 1px solid #e7e1ee;
+  background: #f8f6fb;
+}
+.reward-ranking h3, .reward-ranking p { margin: 0; }
+.reward-ranking h3 { margin-bottom: 4pt; font-size: 10pt; }
+.reward-ranking ol { margin: 0; padding-left: 14pt; }
+.reward-ranking li { margin-bottom: 2pt; overflow-wrap: anywhere; }
+.reward-ranking li strong { margin-inline-start: 4pt; white-space: nowrap; }

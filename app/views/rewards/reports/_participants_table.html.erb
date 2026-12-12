@@ -1,0 +1,14 @@
+<table class="table table-hover align-middle reward-wide-table reward-report-table reward-report-participants">
+  <thead><tr><th scope="col">Participant</th><th scope="col">Institute</th><th scope="col">Assignment</th><th scope="col" class="text-end">Issued</th><th scope="col" class="text-end">Scratched</th><th scope="col" class="text-end">Expired</th>
+    <th scope="col" class="text-end">Cash earned</th><th scope="col" class="text-end">Coins earned</th><th scope="col" class="text-end">Cash balance</th><th scope="col" class="text-end">Coin balance</th></tr></thead>
+  <tbody>
+    <% @participant_rows.each do |row| %>
+      <% wallet = @wallets.fetch(row.wallet_id) %>
+      <tr><th scope="row"><%= wallet.participant_name %></th><td><%= wallet.institute_name %></td><td><%= row.assignment_name.presence || "—" %></td>
+        <td class="text-end"><%= row.issued_count %></td><td class="text-end"><%= row.scratched_count %></td><td class="text-end"><%= row.expired_count %></td>
+        <td class="text-end"><%= reward_amount(row.money, "money") %></td><td class="text-end"><%= reward_amount(row.coins.to_i, "coins") %></td>
+        <td class="text-end"><%= reward_amount(@balances.fetch([wallet.id, "money"], 0), "money") %></td>
+        <td class="text-end"><%= reward_amount(@balances.fetch([wallet.id, "coins"], 0), "coins") %></td></tr>
+    <% end %>
+  </tbody>
+</table>

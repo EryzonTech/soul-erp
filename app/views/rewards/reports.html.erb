@@ -1,11 +1,14 @@
 <%= render layout: "rewards/page", locals: { title: "Scratch & Win reports",
   description: "Review card activity, participant balances, and top earners.",
-  admin_navigation: @filter_path == admin_rewards_reports_path } do %>
+  admin_navigation: @filter_path == admin_rewards_reports_path, workspace: true } do %>
   <div class="reward-flow">
     <section class="reward-panel reward-filter-panel" aria-labelledby="reward-report-filters">
-      <header class="reward-panel-heading"><h2 id="reward-report-filters" class="h5 fw-semibold">Filter reports</h2></header>
+      <header class="reward-panel-heading">
+        <h2 id="reward-report-filters" class="h5 fw-semibold">Filter reports</h2>
+        <span class="reward-admin-icon" aria-hidden="true"><i class="bi bi-funnel"></i></span>
+      </header>
       <div class="reward-panel-body">
-        <%= form_with url: @filter_path, method: :get, class: "row g-3 align-items-end" do %>
+        <%= form_with url: @filter_path, method: :get, class: "row g-3 align-items-end", data: { turbo: false } do %>
           <% if @institutes %>
             <div class="col-sm-6 col-xl-3">
               <%= label_tag :institute_id, "Institute", class: "form-label" %>
@@ -30,30 +33,27 @@
           <div class="col-6 col-xl-3">
             <%= label_tag :to, "Through", class: "form-label" %><%= date_field_tag :to, @filters[:to], class: "form-control" %>
           </div>
-          <div class="col-auto"><%= submit_tag "Apply filters", class: "btn btn-primary rounded-3" %></div>
+          <div class="col-auto reward-actions">
+            <%= submit_tag "Apply filters", class: "btn btn-primary rounded-3" %>
+            <button type="submit" class="btn reward-admin-button" formaction="<%= @filter_path %>.pdf">
+              <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>Download PDF
+            </button>
+          </div>
         <% end %>
       </div>
     </section>
 
-    <section class="reward-panel" aria-labelledby="reward-report-campaigns">
+    <nav class="reward-report-links" aria-label="Report sections">
+      <%= link_to "Campaign rewards", "#campaign-rewards", class: "btn reward-admin-button" %>
+      <%= link_to "Participant rewards", "#participant-rewards", class: "btn reward-admin-button" %>
+      <%= link_to "Top 5 earners", "#top-earners", class: "btn reward-admin-button" %>
+    </nav>
+
+    <section class="reward-panel reward-report-section" id="campaign-rewards" aria-labelledby="reward-report-campaigns">
       <header class="reward-panel-heading"><h2 id="reward-report-campaigns" class="h5 fw-semibold">Campaign rewards</h2></header>
       <% if @campaign_rows.any? %>
         <div class="reward-table-wrap" role="region" aria-labelledby="reward-report-campaigns" tabindex="0">
-          <table class="table table-hover align-middle reward-wide-table">
-            <thead><tr><th scope="col">Campaign</th><th scope="col">Institute</th><th scope="col">Assignment</th><th scope="col">Campaign dates</th><th scope="col">Model</th><th scope="col">Eligible participants</th>
-              <th scope="col" class="text-end">Issued</th><th scope="col" class="text-end">Scratched</th><th scope="col" class="text-end">Expired</th><th scope="col" class="text-end">Cash awarded</th><th scope="col" class="text-end">Coins awarded</th></tr></thead>
-            <tbody>
-              <% @campaign_rows.each do |row| %>
-                <% campaign = @campaign_versions.fetch(row.campaign_version_id) %>
-                <% model = @model_versions.fetch(row.model_version_id) %>
-                <tr><th scope="row"><%= campaign.name %> · v<%= campaign.id %></th>
-                  <td><%= @institute_names[row.institute_id] %></td><td><%= row.assignment_name.presence || "—" %></td>
-                  <td><%= campaign.starts_on %> to <%= campaign.ends_on %></td><td><%= model.name %> · v<%= model.id %></td>
-                  <td><%= row.eligible_count %></td><td class="text-end"><%= row.issued_count || 0 %></td><td class="text-end"><%= row.scratched_count || 0 %></td><td class="text-end"><%= row.expired_count || 0 %></td>
-                  <td class="text-end"><%= reward_amount(row.money || 0, "money") %></td><td class="text-end"><%= reward_amount(row.coins || 0, "coins") %></td></tr>
-              <% end %>
-            </tbody>
-          </table>
+          <%= render "rewards/reports/campaigns_table" %>
         </div>
         <% if @campaign_rows.current_page > 1 || !@campaign_rows.last_page? %>
           <div class="reward-pagination reward-actions">
@@ -66,24 +66,11 @@
       <% end %>
     </section>
 
-    <section class="reward-panel" aria-labelledby="reward-report-participants">
+    <section class="reward-panel reward-report-section" id="participant-rewards" aria-labelledby="reward-report-participants">
       <header class="reward-panel-heading"><h2 id="reward-report-participants" class="h5 fw-semibold">Participant rewards</h2></header>
       <% if @participant_rows.any? %>
         <div class="reward-table-wrap" role="region" aria-labelledby="reward-report-participants" tabindex="0">
-          <table class="table table-hover align-middle reward-wide-table">
-            <thead><tr><th scope="col">Participant</th><th scope="col">Institute</th><th scope="col">Assignment</th><th scope="col" class="text-end">Issued</th><th scope="col" class="text-end">Scratched</th><th scope="col" class="text-end">Expired</th>
-              <th scope="col" class="text-end">Cash earned</th><th scope="col" class="text-end">Coins earned</th><th scope="col" class="text-end">Cash balance</th><th scope="col" class="text-end">Coin balance</th></tr></thead>
-            <tbody>
-              <% @participant_rows.each do |row| %>
-                <% wallet = @wallets.fetch(row.wallet_id) %>
-                <tr><th scope="row"><%= wallet.participant_name %></th><td><%= wallet.institute_name %></td><td><%= row.assignment_name.presence || "—" %></td>
-                  <td class="text-end"><%= row.issued_count %></td><td class="text-end"><%= row.scratched_count %></td><td class="text-end"><%= row.expired_count %></td>
-                  <td class="text-end"><%= reward_amount(row.money, "money") %></td><td class="text-end"><%= reward_amount(row.coins, "coins") %></td>
-                  <td class="text-end"><%= reward_amount(@balances.fetch([wallet.id, "money"], 0), "money") %></td>
-                  <td class="text-end"><%= reward_amount(@balances.fetch([wallet.id, "coins"], 0), "coins") %></td></tr>
-              <% end %>
-            </tbody>
-          </table>
+          <%= render "rewards/reports/participants_table" %>
         </div>
         <% if @participant_rows.current_page > 1 || !@participant_rows.last_page? %>
           <div class="reward-pagination reward-actions">
@@ -96,29 +83,13 @@
       <% end %>
     </section>
 
-    <section class="reward-panel" aria-labelledby="reward-report-top">
+    <section class="reward-panel reward-report-section" id="top-earners" aria-labelledby="reward-report-top">
       <header class="reward-panel-heading">
         <h2 id="reward-report-top" class="h5 fw-semibold">Top 5 earners</h2>
         <span class="small text-muted"><%= Rewards::Reports::PERIODS.fetch(@filters[:period], "Today") %></span>
       </header>
       <div class="reward-panel-body">
-        <div class="row g-3">
-          <% @rankings.each do |currency, ranking| %>
-            <section class="col-md-6 reward-ranking">
-              <h3 class="h6 fw-semibold"><%= currency == "money" ? "Cash earners" : "Coin earners" %></h3>
-              <% if ranking.any? %>
-                <ol class="list-group list-group-numbered">
-                  <% ranking.each do |wallet_id, amount| %>
-                    <li class="list-group-item d-flex gap-2"><span class="me-auto"><%= @wallets.fetch(wallet_id).participant_name %></span>
-                      <strong><%= reward_amount(amount, currency) %></strong></li>
-                  <% end %>
-                </ol>
-              <% else %>
-                <p class="small text-muted mb-0">No rewards earned in this period.</p>
-              <% end %>
-            </section>
-          <% end %>
-        </div>
+        <%= render "rewards/reports/rankings" %>
       </div>
     </section>
   </div>

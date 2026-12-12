@@ -242,3 +242,36 @@
   .reward-panel-heading { padding: .85rem 1rem; }
   .reward-table-wrap > .table :is(th, td) { padding: .65rem .75rem; }
 }
+
+.reward-budget-preview { font-variant-numeric: tabular-nums; }
+.reward-budget-eligible { color: var(--reward-muted); }
+.reward-campaign-budget-preview { max-width: 46rem; }
+.reward-budget-distribution { display: flex; height: .625rem; overflow: hidden; border-radius: .375rem; }
+.reward-budget-distribution span:nth-child(1), .reward-budget-legend div:nth-child(1) dt::before { background: #235e53; }
+.reward-budget-distribution span:nth-child(2), .reward-budget-legend div:nth-child(2) dt::before { background: #996818; }
+.reward-budget-distribution span:nth-child(3), .reward-budget-legend div:nth-child(3) dt::before { background: #7a8799; }
+
+.reward-budget-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem 1.25rem;
+  margin: .65rem 0 1rem;
+}
+
+.reward-budget-legend div { display: flex; align-items: baseline; gap: .4rem; }
+.reward-budget-legend dt, .reward-budget-legend dd { margin: 0; font-size: .875rem; }
+.reward-budget-legend dt::before {
+  content: "";
+  display: inline-block;
+  width: .55rem;
+  height: .55rem;
+  margin-right: .3rem;
+  border-radius: 50%;
+}
+
+.reward-table-wrap > .reward-budget-table :is(th, td) { padding: .5rem .4rem; }
+.reward-budget-table tbody th { overflow-wrap: anywhere; }
+.reward-budget-table td { white-space: nowrap; }
+.reward-budget-table thead th { text-transform: none; letter-spacing: normal; }
+.reward-budget-table thead th:nth-child(2), .reward-budget-table thead th:nth-child(3) { white-space: nowrap; }
+.reward-budget-table tfoot { font-weight: 600; }

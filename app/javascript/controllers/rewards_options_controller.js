@@ -6,8 +6,9 @@ const groupSelector = "[data-reward-options-group]"
 
 export default class extends Controller {
   static targets = ["institutes", "assignments", "questions", "error", "trigger", "triggerChoice",
-    "calendarRow", "calendarRows", "calendarTemplate", "calendarChoice", "overlapWarning", "campaignStart", "campaignEnd", "summary"]
-  static values = { url: String, today: String }
+    "calendarRow", "calendarRows", "calendarTemplate", "calendarChoice", "overlapWarning", "campaignStart", "campaignEnd", "summary",
+    "assignmentStatus"]
+  static values = { url: String, today: String, assignmentGroups: Array }
 
   connect() {
     this.syncTriggerChoices()
@@ -88,17 +89,37 @@ export default class extends Controller {
     }
 
     this.syncBulkSelections(picker)
-    if (picker !== this.questionsTarget) this.refresh()
+    if (picker === this.institutesTarget) {
+      const previousAssignmentCount = this.selectedIds(this.assignmentsTarget).length
+      const instituteIds = new Set(this.selectedIds(picker))
+      const groups = this.assignmentGroupsValue.filter(group => instituteIds.has(String(group.id)))
+      this.updateOptions(this.assignmentsTarget, groups, instituteIds.size ?
+        "There are no assignments for these institutes." : "Choose an institute to see its assignments.")
+      if (this.selectedIds(this.assignmentsTarget).length !== previousAssignmentCount) this.refreshQuestions()
+    } else if (picker === this.assignmentsTarget) {
+      this.refreshQuestions()
+    }
   }
 
   syncBulkSelections(picker) {
+    const assignments = picker === this.assignmentsTarget
     for (const control of picker.querySelectorAll(selectAllSelector)) {
       const options = this.bulkOptions(picker, control)
       const selected = options.filter(option => option.checked).length
       control.disabled = options.length === 0
       control.checked = options.length > 0 && selected === options.length
       control.indeterminate = selected > 0 && !control.checked
+      if (assignments && control.closest(groupSelector)) {
+        control.nextElementSibling.textContent = options.length === 0 ? "No matching assignments" : "Select all"
+      }
     }
+    if (assignments) this.updateAssignmentStatus()
+  }
+
+  updateAssignmentStatus() {
+    const selectAll = this.assignmentsTarget.querySelector(selectAllSelector)
+    this.assignmentStatusTarget.textContent = selectAll.disabled && this.assignmentsTarget.querySelector(optionSelector) ?
+      "No assignments qualify for Select all with these dates." : ""
   }
 
   syncAssignmentBulk() {
@@ -110,8 +131,11 @@ export default class extends Controller {
     const options = Array.from(scope.querySelectorAll(optionSelector))
     if (picker !== this.assignmentsTarget) return options
 
+    const startsOn = this.campaignStartTarget.value
     const endsOn = this.campaignEndTarget.value
-    const cutoff = [this.todayValue, this.campaignStartTarget.value, endsOn].sort().at(-1)
+    if (startsOn && endsOn && endsOn < startsOn) return []
+
+    const [, , cutoff] = [this.todayValue, startsOn, endsOn].sort()
     return options.filter(option => option.dataset.assignmentActive === "true" && option.dataset.endsOn >= cutoff &&
       (!endsOn || option.dataset.startsOn <= endsOn))
   }
@@ -148,16 +172,21 @@ export default class extends Controller {
     return Array.from(picker.querySelectorAll(`${optionSelector}:checked`), option => option.closest("label").textContent.trim())
   }
 
-  async refresh() {
+  async refreshQuestions() {
     this.request?.abort()
+    this.errorTarget.hidden = true
+    const assignmentIds = this.selectedIds(this.assignmentsTarget)
+    if (!assignmentIds.length) {
+      this.questionsTarget.removeAttribute("aria-busy")
+      this.updateOptions(this.questionsTarget, [], "Link an assignment to see its questions.")
+      return
+    }
+
     const request = new AbortController()
     this.request = request
-    this.errorTarget.hidden = true
-    this.assignmentsTarget.setAttribute("aria-busy", "true")
     this.questionsTarget.setAttribute("aria-busy", "true")
 
     const instituteIds = this.selectedIds(this.institutesTarget)
-    const assignmentIds = this.selectedIds(this.assignmentsTarget)
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content
 
     try {
@@ -165,24 +194,17 @@ export default class extends Controller {
         method: "POST",
         signal: request.signal,
         headers: { Accept: "application/json", "Content-Type": "application/json", "X-CSRF-Token": csrfToken || "" },
-        body: JSON.stringify({ institute_ids: instituteIds, assignment_ids: assignmentIds })
+        body: JSON.stringify({ institute_ids: instituteIds, assignment_ids: assignmentIds, questions_only: true })
       })
-      if (!response.ok) throw new Error("Unable to load reward options")
-      const { assignments, questions } = await response.json()
+      if (!response.ok) throw new Error("Unable to load reward questions")
+      const { questions } = await response.json()
       if (request.signal.aborted) return
 
-      this.updateOptions(this.assignmentsTarget, assignments, instituteIds.length ?
-        "There are no assignments for these institutes." : "Choose an institute to see its assignments.")
-      this.updateOptions(this.questionsTarget, [{ options: questions }], this.selectedIds(this.assignmentsTarget).length ?
-        "There are no questions for these assignments." : "Link an assignment to see its questions.")
-      this.updateSummary()
-    } catch (error) {
-      if (error.name !== "AbortError") this.errorTarget.hidden = false
+      this.updateOptions(this.questionsTarget, [{ options: questions }], "There are no questions for these assignments.")
+    } catch {
+      if (!request.signal.aborted) this.errorTarget.hidden = false
     } finally {
-      if (!request.signal.aborted) {
-        this.assignmentsTarget.removeAttribute("aria-busy")
-        this.questionsTarget.removeAttribute("aria-busy")
-      }
+      if (!request.signal.aborted) this.questionsTarget.removeAttribute("aria-busy")
     }
   }
 

@@ -7,6 +7,14 @@ module RewardsHelper
     end
   end
 
+  def reward_share(basis_points)
+    number_with_precision(basis_points.fdiv(100), precision: 2, strip_insignificant_zeros: true) if basis_points
+  end
+
+  def reward_rupees(rupees)
+    number_to_currency(rupees, unit: "₹", precision: 0)
+  end
+
   def reward_outcome_label(card)
     case card.outcome_type
     when "money" then "#{reward_amount(card.amount, "money")} cash"

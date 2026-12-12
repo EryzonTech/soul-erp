@@ -48,6 +48,38 @@ module Rewards
       assert_equal 0, @wallet.available_cash
     end
 
+    test "budgeted campaigns use the reservation once under concurrent event processing" do
+      @actor = users(:master_admin)
+      @student = participants(:two)
+      @institute = @student.institute
+      @institute.update_columns(active: true)
+      day = ZONE.today
+      @assignment = @institute.assignments.create!(title: "Cash concurrency assignment", assignment_type: "individual",
+        start_date: day, end_date: day + 2, active: true)
+      @assignment.assignment_participants.create!(participant: @student)
+      @model = Model.new(distribution: "budgeted")
+      @model_version = @model.save_version!(name: "Budgeted concurrency model", status: "active", description: "", actor: @actor,
+        winning_share: BASIS_POINTS, coin_share: 0, outcomes: [ { "category" => "Jackpot", "winner_share" => BASIS_POINTS,
+          "budget_share" => BASIS_POINTS } ])
+      @campaign = Campaign.new
+      @campaign_version = @campaign.save_version!({ name: "Budgeted concurrency campaign", status: "active", description: "", rules: "",
+        institute_ids: [ @institute.id ], assignment_ids: [ @assignment.id ], budget_rupees: 224, model_version_id: @model_version.id,
+        starts_on: day, ends_on: day + 1, triggers: { "first_login" => { "limit" => "day" }, "assignment_start" => { "limit" => "day" } } }, actor: @actor)
+      @event = CaptureEvent.login(@student.user)
+      @extra_event = CaptureEvent.assignment_start(@student, @assignment, day)
+
+      simultaneously { IssueCards.new(@student.id).call }
+      cards = Card.where(campaign: @campaign).order(:event_id).to_a
+      assert_equal [ "money", "better_luck" ], cards.map(&:outcome_type)
+      assert_equal [ 22_400, 0 ], cards.map(&:amount)
+      prize_card = cards.first
+      @wallet = prize_card.wallet
+      assert_equal prize_card.id, @campaign.budget_plan.entries.sole.first_card_id
+      simultaneously { RevealCard.call(Card.find(prize_card.id)) }
+      assert_equal 1, @wallet.ledger_entries.count
+      assert_equal 22_400, @wallet.available_cash
+    end
+
     teardown do
       # Threaded operations commit on separate connections. Clean up only the records this test owns.
       if @payout
@@ -57,6 +89,10 @@ module Rewards
         Payout.where(id: @payout.id).delete_all
       end
       if @campaign_version
+        if (plan = @campaign.budget_plan)
+          BudgetEntry.where(budget_plan_id: plan.id).delete_all
+          plan.destroy!
+        end
         LedgerEntry.where(card_id: Card.where(campaign_version_id: @campaign_version.id).select(:id)).delete_all
         Card.where(campaign_version_id: @campaign_version.id).delete_all
         Match.where(campaign_version_id: @campaign_version.id).delete_all
@@ -70,6 +106,8 @@ module Rewards
         Model.where(id: @model.id).delete_all
       end
       Event.where(id: @event.id).delete_all if @event
+      Event.where(id: @extra_event.id).delete_all if @extra_event
+      @assignment&.destroy!
       Wallet.where(id: @wallet.id).delete_all if @wallet && @wallet.ledger_entries.empty? && @wallet.cards.empty?
       @institute&.update_columns(active: false)
       @other_actor&.destroy!

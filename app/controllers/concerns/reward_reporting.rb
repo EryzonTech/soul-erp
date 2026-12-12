@@ -17,12 +17,40 @@ module RewardReporting
     nil
   end
 
-  def load_reward_reports(institute_id:, filter_path:)
+  def render_reward_reports(institute_id:, filter_path:)
+    response.headers["Cache-Control"] = "no-store"
+    respond_to do |format|
+      format.html do
+        load_reward_reports(institute_id: institute_id, filter_path: filter_path, paginated: true)
+        render "rewards/reports"
+      end
+      format.pdf do
+        load_reward_reports(institute_id: institute_id, filter_path: filter_path, paginated: false)
+        send_reward_report_pdf(institute_id)
+      end
+    end
+  end
+
+  def send_reward_report_pdf(institute_id)
+    institute_name = Institute.where(id: institute_id).pick(:name) || @institute_names[institute_id] if institute_id
+    html = render_to_string(template: "rewards/reports/print", formats: [ :html ], layout: false,
+      locals: { institute_name: institute_name.presence || (institute_id ? "Institute ##{institute_id}" : "All institutes") })
+    footer = <<~HTML
+      <div style="box-sizing:border-box;width:100%;padding:0 12mm;color:#655c71;font:9px sans-serif;text-align:right">
+        Page <span class="pageNumber"></span> of <span class="totalPages"></span>
+      </div>
+    HTML
+    pdf = FerrumPdfGenerator.render(html, landscape: true, display_header_footer: true, header_template: "<span></span>",
+      footer_template: footer, margin_top: 0.45, margin_bottom: 0.6, margin_left: 0.45, margin_right: 0.45)
+    send_data pdf, filename: "scratch-and-win-report-#{Rewards::ZONE.today.iso8601}.pdf", type: "application/pdf"
+  end
+
+  def load_reward_reports(institute_id:, filter_path:, paginated:)
     @filter_path = filter_path
     @filters = report_filters(:institute_id, :campaign_id, :assignment_id, :period)
     query = Rewards::Reports.new(institute_id: institute_id, filters: @filters)
-    @campaign_rows = query.campaigns(params[:campaign_page])
-    @participant_rows = query.participants(params[:participant_page])
+    @campaign_rows = query.campaigns(params[:campaign_page], paginated: paginated)
+    @participant_rows = query.participants(params[:participant_page], paginated: paginated)
     @rankings = query.rankings(@filters[:period])
     wallet_ids = @participant_rows.map(&:wallet_id) + @rankings.values.flat_map(&:keys)
     @wallets = Rewards::Wallet.where(id: wallet_ids).index_by(&:id)
@@ -38,6 +66,8 @@ module RewardReporting
     catalog = Rewards::CampaignVersion.latest
     catalog = catalog.for_institute(institute_id) if institute_id
     @campaign_options = catalog.order(:name).pluck(:name, :campaign_id)
-    @institutes = Institute.order(:name).pluck(:name, :id) if institute_id.nil? || filter_path == admin_rewards_reports_path
+    if paginated && (institute_id.nil? || filter_path == admin_rewards_reports_path)
+      @institutes = Institute.order(:name).pluck(:name, :id)
+    end
   end
 end

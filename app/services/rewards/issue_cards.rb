@@ -64,12 +64,15 @@ module Rewards
         next if rules.empty?
 
         model = version.selected_model_version(event.occurred_on)
+        entry = campaign.budget_plan&.entries&.find_by(participant_id: participant.id, institute_id: event.institute_id) if model.budgeted?
+        next if model.budgeted? && !entry
+
         Match.create_or_find_by!(event: event, campaign_version: version) do |match|
           match.institute_id = event.institute_id
           match.model_version = model
         end
         wallet = Wallet.open_for!(participant)
-        card = wallet.with_lock { issue_card(wallet, version, model, event, rules) }
+        card = wallet.with_lock { issue_card(wallet, version, model, event, rules, entry) }
         issued = true if card
       end
       issued
@@ -100,16 +103,19 @@ module Rewards
         .where("occurred_at >= ? AND id < ?", threshold, event.id).exists?
     end
 
-    def issue_card(wallet, version, model, event, rules)
+    def issue_card(wallet, version, model, event, rules, entry)
       cards = wallet.cards.where(campaign_id: version.campaign_id)
       return if cards.exists?(event_id: event.id)
       eligible_keys = version.available_trigger_keys(cards, rules: rules, issued_on: event.occurred_on, assignment_id: event.assignment_id)
       return if eligible_keys.empty?
 
       expires_at = version.reveal_by&.next_day&.in_time_zone(ZONE)
-      wallet.cards.create!(event: event, campaign_id: version.campaign_id, campaign_version: version,
+      outcome = entry ? entry.card_outcome : model.draw
+      card = wallet.cards.create!(event: event, campaign_id: version.campaign_id, campaign_version: version,
         model_version: model, assignment_id: event.assignment_id, assignment_name: event.assignment_name,
-        issued_on: event.occurred_on, expires_at: expires_at, trigger_keys: eligible_keys, **model.draw)
+        issued_on: event.occurred_on, expires_at: expires_at, trigger_keys: eligible_keys, **outcome)
+      entry.update!(first_card: card) if entry && !entry.first_card_id
+      card
     end
   end
 end

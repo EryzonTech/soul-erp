@@ -1,0 +1,68 @@
+<% model_preview = local_assigns[:model_preview] %>
+<% if messages.present? %>
+  <ul class="reward-field-errors" role="status">
+    <% messages.each do |message| %><li><%= message %></li><% end %>
+  </ul>
+<% end %>
+<% if summary %>
+  <% population = summary.fetch("population") %>
+  <% breakdown = { "Cash" => summary.fetch("cash_winners"), "Coins" => summary.fetch("coin_recipients"), "Better Luck" => summary.fetch("better_luck") } %>
+  <div class="reward-budget-preview" data-budget-allocated="<%= summary.fetch("allocated_rupees") if messages.empty? %>">
+    <div class="reward-budget-overview">
+      <% if model_preview && messages.empty? %>
+        <div class="reward-model-budget-total">
+          <span>Total cash</span><strong><%= reward_rupees(summary.fetch("allocated_rupees")) %></strong>
+        </div>
+      <% end %>
+      <p class="small mb-2"><strong><%= number_with_delimiter(population) %> participants</strong>
+        <span class="reward-budget-eligible"> · <%= number_with_delimiter(summary.fetch("eligible_count")) %> cash-eligible</span></p>
+      <div class="reward-budget-distribution" aria-hidden="true">
+        <% breakdown.each_value do |count| %><span style="flex-grow: <%= count %>"></span><% end %>
+      </div>
+      <dl class="reward-budget-legend">
+        <% breakdown.each do |label, count| %>
+          <div><dt><%= label %></dt><dd><%= number_with_delimiter(count) %></dd></div>
+        <% end %>
+      </dl>
+    </div>
+    <div class="reward-table-wrap" role="region" tabindex="0" aria-label="Cash tier payouts">
+      <table class="table table-sm align-middle mb-0 reward-budget-table">
+        <thead><tr><th scope="col">Cash tier</th><th scope="col">Winners</th><th scope="col">Allocation</th><th scope="col">Payout breakdown</th></tr></thead>
+        <tbody>
+          <% summary.fetch("tiers").each do |tier| %>
+            <% winners = tier.fetch("winners") %>
+            <% bonus = tier["extra_winners"].to_i %>
+            <tr>
+              <th scope="row"><%= tier.fetch("category") %></th>
+              <td><%= number_with_delimiter(winners) %></td>
+              <td><%= reward_rupees(tier["allocation"].to_i) %></td>
+              <td>
+                <% if winners.positive? %>
+                  <%= number_with_delimiter(winners - bonus) %> × <%= reward_rupees(tier.fetch("payout")) %>
+                  <% if bonus.positive? %>
+                    <br><%= number_with_delimiter(bonus) %> × <%= reward_rupees(tier.fetch("payout") + 1) %>
+                  <% end %>
+                <% else %>
+                  <span class="text-muted">—</span>
+                <% end %>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+        <% if messages.empty? && !model_preview %>
+          <tfoot><tr><th scope="row">Total cash</th><td><%= number_with_delimiter(summary.fetch("cash_winners")) %></td>
+            <td colspan="2"><%= reward_rupees(summary.fetch("allocated_rupees")) %></td></tr></tfoot>
+        <% end %>
+      </table>
+    </div>
+    <% if summary.fetch("cash_winners").positive? && summary.fetch("tiers").any? { |tier| tier.fetch("winners").zero? } %>
+      <p class="small text-muted mt-2 mb-0">Cash for tiers with zero winners is shared across the tiers with winners.</p>
+    <% end %>
+    <% if summary.fetch("coin_recipients").positive? %>
+      <p class="small mt-3 mb-0"><strong><%= number_with_delimiter(summary.fetch("total_coins")) %> coins total</strong>
+        · <%= number_with_delimiter(summary.fetch("coin_amount")) %> per recipient</p>
+    <% end %>
+  </div>
+<% elsif messages.empty? %>
+  <p class="reward-budget-preview-empty text-muted small mb-0"><%= local_assigns.fetch(:empty_message, "Enter a sample budget and participant count to see the distribution.") %></p>
+<% end %>

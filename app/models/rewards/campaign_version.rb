@@ -13,7 +13,9 @@ module Rewards
     ASSIGNMENT_TRIGGERS = %w[assignment_start assignment_submit selected_question].freeze
     TRIGGER_ACTIVITIES = { "first_login" => "login", "timed_login" => "login", "selected_question" => "assignment_submit" }.freeze
     LIMITS = { "day" => "Once per day", "assignment" => "Once per assignment", "campaign" => "Once per campaign" }.freeze
-    CONFIG_ATTRIBUTES = %w[name status description rules institute_ids assignment_ids model_version_id starts_on ends_on reveal_by daily_cap triggers calendar].freeze
+    CONFIG_ATTRIBUTES = %w[name status description rules institute_ids assignment_ids model_version_id starts_on ends_on reveal_by daily_cap triggers calendar budget_rupees].freeze
+    FROZEN_BUDGET_ATTRIBUTES = %w[institute_ids assignment_ids model_version_id starts_on ends_on budget_rupees].freeze
+    MAX_BUDGET_RUPEES = 9_223_372_036_854_775_807
 
     belongs_to :campaign, class_name: "Rewards::Campaign", inverse_of: :versions
     belongs_to :model_version, class_name: "Rewards::ModelVersion", optional: true
@@ -25,6 +27,7 @@ module Rewards
     validate :validate_campaign_scope
     validate :validate_triggers
     validate :validate_model_versions
+    validate :validate_budget_configuration
 
     scope :for_institute, ->(id) { where("institute_ids @> ARRAY[?]::bigint[]", id) }
 
@@ -54,6 +57,18 @@ module Rewards
       Assignment.where(id: assignment_ids, institute_id: institute_ids)
     end
 
+    def budgeted?
+      model_version&.budgeted?
+    end
+
+    def valid_budget_rupees?
+      budget_rupees_before_type_cast.to_s.match?(/\A\d{1,19}\z/) && budget_rupees.between?(1, MAX_BUDGET_RUPEES)
+    end
+
+    def budget_roster_includes?(participant)
+      !budgeted? || campaign.budget_plan&.entries&.exists?(participant_id: participant.id, institute_id: participant.institute_id)
+    end
+
     def potential_overlaps(today = ZONE.today)
       return [] unless status == "active" && ends_on >= today
 
@@ -79,6 +94,8 @@ module Rewards
     end
 
     def applicable_triggers_for(participant, date:)
+      return {} unless budget_roster_includes?(participant)
+
       assignments = current_linked_assignments(date)
       return {} unless assignments
 
@@ -208,6 +225,23 @@ module Rewards
 
       if ModelVersion.where(id: ids, status: "active").joins(:model).merge(Model.active).count != ids.size
         errors.add(:model_version, "and calendar overrides must refer to published versions of active models")
+      end
+      if calendar.present? && (budgeted? || ModelVersion.where(id: calendar.values).joins(:model).merge(Model.budgeted).exists?)
+        errors.add(:calendar, "is only available for probability models")
+      end
+    end
+
+    def validate_budget_configuration
+      raw_budget = budget_rupees_before_type_cast
+      if raw_budget.present? && !valid_budget_rupees?
+        errors.add(:budget_rupees, "must be a positive whole-rupee amount")
+      end
+      return unless status == "active" && budgeted?
+
+      errors.add(:budget_rupees, "is required") if raw_budget.blank?
+      errors.add(:assignment_ids, "must include an assignment") if assignment_ids.empty?
+      if assignment_ids.any? && ends_on && AssignmentRoster.new(self).assignments.count != assignment_ids.size
+        errors.add(:assignment_ids, "must be active and available during the earning window")
       end
     end
   end

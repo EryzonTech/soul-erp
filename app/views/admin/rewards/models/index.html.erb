@@ -1,40 +1,60 @@
-<%= render layout: "rewards/page", locals: { title: "Reward models", description: "Define prize amounts and probabilities for campaign cards.",
-  admin_navigation: true, action_path: new_admin_rewards_model_path, action_label: "New model" } do %>
+<%= render layout: "rewards/page", locals: { title: "Reward models",
+  description: "Choose how campaigns award cash, coins, and Better Luck cards.",
+  admin_navigation: true, action_path: new_admin_rewards_model_path, action_label: "New reward model" } do %>
   <% if @templates_missing %>
-    <section class="reward-panel reward-panel-body d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3" aria-labelledby="reward-template-heading">
+    <section class="reward-model-presets mb-3" aria-labelledby="reward-template-heading">
+      <span class="reward-admin-icon" aria-hidden="true"><i class="bi bi-sliders"></i></span>
       <div>
-        <h2 id="reward-template-heading" class="h6 mb-1">BeYa starting templates</h2>
-        <p class="small text-muted mb-0">A–G come with starting probabilities. Choose prize types and amounts before activating a template.</p>
+        <h2 id="reward-template-heading" class="h6 mb-1">BeYa cash models A–G</h2>
+        <p class="small mb-0">Start with seven editable presets and set the cash budget in your campaign.</p>
       </div>
-      <%= button_to "Install A–G templates", install_templates_admin_rewards_models_path, class: "btn btn-outline-primary rounded-3" %>
+      <%= button_to "Install A–G templates", install_templates_admin_rewards_models_path, class: "btn reward-admin-button" %>
     </section>
   <% end %>
   <% if @models.empty? %>
     <section class="reward-panel">
       <%= render "rewards/empty_state", icon: "bi-sliders", title: "No reward models yet",
-        description: "Create a model with cash, coins, or Better Luck outcomes and assign a probability to each." %>
+        description: "Create a reward model to use in your campaigns." %>
     </section>
   <% else %>
-    <section class="reward-panel">
-      <div class="reward-table-wrap" role="region" aria-label="Reward models" tabindex="0">
-        <table class="table table-hover align-middle mb-0">
-          <thead><tr><th scope="col">Model</th><th scope="col">Status</th><th scope="col" class="text-end">Actions</th></tr></thead>
-          <tbody>
-            <% @models.each do |model| %>
-              <tr>
-                <th scope="row"><%= model.name %></th>
-                <td><%= reward_status_badge(model.status) %></td>
-                <td>
-                  <div class="reward-actions justify-content-end">
-                    <%= link_to "Edit", edit_admin_rewards_model_path(model), class: "btn btn-sm btn-outline-primary rounded-3" %>
-                    <%= button_to "Duplicate", duplicate_admin_rewards_model_path(model), class: "btn btn-sm btn-outline-secondary rounded-3" %>
+    <section class="reward-panel reward-admin-library" aria-label="Reward model library">
+      <table class="reward-admin-list">
+        <thead><tr><th scope="col">Model</th><th scope="col" class="text-end">Actions</th></tr></thead>
+        <tbody>
+          <% @models.each do |model| %>
+            <tr>
+              <th scope="row">
+                <div class="reward-admin-list-item">
+                  <span class="reward-admin-icon <%= 'reward-admin-icon-probability' unless model.budgeted? %>" aria-hidden="true">
+                    <i class="bi <%= model.budgeted? ? 'bi-wallet2' : 'bi-percent' %>"></i>
+                  </span>
+                  <div class="reward-admin-identity">
+                    <%= link_to model.name, edit_admin_rewards_model_path(model), class: "reward-admin-name" %>
+                    <div class="reward-admin-meta">
+                      <span><%= model.budgeted? ? "Campaign budget" : "Probability" %></span>
+                      <span class="reward-admin-status" data-status="<%= model.status %>"><%= model.status.humanize %></span>
+                    </div>
                   </div>
-                </td>
-              </tr>
-            <% end %>
-          </tbody>
-        </table>
-      </div>
+                </div>
+              </th>
+              <td>
+                <div class="reward-admin-row-actions">
+                  <% if model.budgeted? %>
+                    <%= button_to duplicate_admin_rewards_model_path(model), class: "btn reward-admin-icon-button",
+                      aria: { label: "Duplicate #{model.name}" }, title: "Duplicate #{model.name}" do %>
+                      <i class="bi bi-copy" aria-hidden="true"></i>
+                    <% end %>
+                  <% end %>
+                  <%= link_to edit_admin_rewards_model_path(model), class: "btn reward-admin-button reward-admin-edit",
+                    aria: { label: "Edit #{model.name}" } do %>
+                    Edit<i class="bi bi-arrow-right" aria-hidden="true"></i>
+                  <% end %>
+                </div>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
       <% if @models.total_pages > 1 %><div class="reward-panel-body"><%= paginate @models %></div><% end %>
     </section>
   <% end %>

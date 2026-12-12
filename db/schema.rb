@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_02_000001) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_12_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -398,6 +398,27 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_02_000001) do
     t.index ["subject_type", "subject_id", "created_at"], name: "idx_on_subject_type_subject_id_created_at_ca1aad48d1"
   end
 
+  create_table "reward_budget_entries", force: :cascade do |t|
+    t.bigint "budget_plan_id", null: false
+    t.bigint "participant_id", null: false
+    t.bigint "institute_id", null: false
+    t.string "outcome_type", null: false
+    t.string "category"
+    t.bigint "amount", null: false
+    t.bigint "first_card_id"
+    t.index ["budget_plan_id", "participant_id"], name: "idx_on_budget_plan_id_participant_id_4369f2dc08", unique: true
+    t.index ["first_card_id"], name: "index_reward_budget_entries_on_first_card_id", unique: true
+    t.check_constraint "outcome_type::text = 'better_luck'::text AND amount = 0 OR (outcome_type::text = ANY (ARRAY['money'::character varying, 'coins'::character varying]::text[])) AND amount > 0", name: "reward_budget_entries_valid_outcome"
+  end
+
+  create_table "reward_budget_plans", force: :cascade do |t|
+    t.bigint "campaign_id", null: false
+    t.bigint "campaign_version_id", null: false
+    t.jsonb "summary", null: false
+    t.index ["campaign_id"], name: "index_reward_budget_plans_on_campaign_id", unique: true
+    t.index ["campaign_version_id"], name: "index_reward_budget_plans_on_campaign_version_id"
+  end
+
   create_table "reward_campaign_versions", force: :cascade do |t|
     t.bigint "campaign_id", null: false
     t.bigint "model_version_id"
@@ -414,9 +435,11 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_02_000001) do
     t.jsonb "triggers", default: {}, null: false
     t.jsonb "calendar", default: {}, null: false
     t.datetime "created_at", null: false
+    t.bigint "budget_rupees"
     t.index ["campaign_id", "created_at", "id"], name: "reward_campaign_versions_by_time"
     t.index ["institute_ids"], name: "index_reward_campaign_versions_on_institute_ids", using: :gin
     t.index ["model_version_id"], name: "index_reward_campaign_versions_on_model_version_id"
+    t.check_constraint "budget_rupees > 0", name: "reward_campaign_versions_positive_budget"
   end
 
   create_table "reward_campaigns", force: :cascade do |t|
@@ -508,6 +531,9 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_02_000001) do
     t.jsonb "outcomes", null: false
     t.string "status", null: false
     t.datetime "created_at", null: false
+    t.integer "winning_share"
+    t.integer "coin_share"
+    t.bigint "coin_amount"
     t.index ["model_id"], name: "index_reward_model_versions_on_model_id"
   end
 
@@ -517,7 +543,9 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_02_000001) do
     t.string "template_code"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index ["template_code"], name: "index_reward_models_on_template_code", unique: true
+    t.string "distribution", default: "probability", null: false
+    t.index ["distribution", "template_code"], name: "index_reward_models_on_distribution_and_template_code", unique: true
+    t.check_constraint "distribution::text = ANY (ARRAY['probability'::character varying, 'budgeted'::character varying]::text[])", name: "reward_models_valid_distribution"
   end
 
   create_table "reward_payout_allocations", force: :cascade do |t|
@@ -875,6 +903,10 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_02_000001) do
   add_foreign_key "questions", "institutes"
   add_foreign_key "questions", "participants"
   add_foreign_key "questions", "question_categories"
+  add_foreign_key "reward_budget_entries", "reward_budget_plans", column: "budget_plan_id"
+  add_foreign_key "reward_budget_entries", "reward_cards", column: "first_card_id"
+  add_foreign_key "reward_budget_plans", "reward_campaign_versions", column: "campaign_version_id"
+  add_foreign_key "reward_budget_plans", "reward_campaigns", column: "campaign_id"
   add_foreign_key "reward_campaign_versions", "reward_campaigns", column: "campaign_id"
   add_foreign_key "reward_campaign_versions", "reward_model_versions", column: "model_version_id"
   add_foreign_key "reward_cards", "reward_campaign_versions", column: "campaign_version_id"

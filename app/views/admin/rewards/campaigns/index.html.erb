@@ -1,4 +1,4 @@
-<%= render layout: "rewards/page", locals: { title: "Scratch & Win", description: "Manage the campaigns that give participants scratch cards for eligible activities.",
+<%= render layout: "rewards/page", locals: { title: "Scratch & Win campaigns", description: "Manage earning windows, activities, and reward budgets.",
   admin_navigation: true, action_path: new_admin_rewards_campaign_path, action_label: "New campaign" } do %>
   <% if @campaigns.empty? %>
     <section class="reward-panel">
@@ -6,40 +6,51 @@
         description: "Create a campaign to choose who can earn cards, when they can earn them, and what they can win." %>
     </section>
   <% else %>
-    <section class="reward-panel">
-      <div class="reward-table-wrap" role="region" aria-label="Campaigns" tabindex="0">
-        <table class="table table-hover align-middle mb-0">
-          <thead><tr><th scope="col">Campaign</th><th scope="col">Status</th><th scope="col">Earning window</th><th scope="col" class="text-end">Actions</th></tr></thead>
-          <tbody>
-            <% @campaigns.each do |campaign| %>
-              <% version = @versions.fetch(campaign.id) %>
-              <tr>
-                <th scope="row">
-                  <%= link_to campaign.name, edit_admin_rewards_campaign_path(campaign), class: "reward-campaign-link" %>
-                  <% if version.triggers.any? %>
-                    <span class="reward-campaign-activities"><%= version.triggers.keys.map { |key| Rewards::CampaignVersion::TRIGGERS.fetch(key, key.humanize) }.join(" · ") %></span>
-                  <% end %>
-                </th>
-                <td><%= campaign_issuance_badge(campaign, version) %></td>
-                <td>
-                  <% if version.starts_on && version.ends_on %>
-                    <span class="text-nowrap"><%= l(version.starts_on, format: "%d %b %Y") %></span> to
-                    <span class="text-nowrap"><%= l(version.ends_on, format: "%d %b %Y") %></span>
-                  <% else %>
-                    <span class="text-muted">Dates pending</span>
-                  <% end %>
-                </td>
-                <td>
-                  <div class="reward-actions justify-content-end">
-                    <%= link_to "Edit", edit_admin_rewards_campaign_path(campaign), class: "btn btn-sm btn-outline-primary rounded-3" %>
-                    <%= button_to "Duplicate", duplicate_admin_rewards_campaign_path(campaign), class: "btn btn-sm btn-outline-secondary rounded-3" %>
+    <section class="reward-panel reward-admin-library" aria-label="Campaigns">
+      <table class="reward-admin-list">
+        <thead><tr><th scope="col">Campaign</th><th scope="col" class="text-end">Actions</th></tr></thead>
+        <tbody>
+          <% @campaigns.each do |campaign| %>
+            <% version = @versions.fetch(campaign.id) %>
+            <% edit_path = edit_admin_rewards_campaign_path(campaign) %>
+            <tr>
+              <th scope="row">
+                <div class="reward-admin-list-item">
+                  <span class="reward-admin-icon" aria-hidden="true"><i class="bi bi-calendar-event"></i></span>
+                  <div class="reward-admin-identity">
+                    <%= link_to campaign.name, edit_path, class: "reward-admin-name reward-campaign-link" %>
+                    <div class="reward-admin-meta">
+                      <%= campaign_issuance_badge(campaign, version) %>
+                      <% if version.starts_on && version.ends_on %>
+                        <span><%= l(version.starts_on, format: "%d %b %Y") %> to <%= l(version.ends_on, format: "%d %b %Y") %></span>
+                      <% else %>
+                        <span>Dates pending</span>
+                      <% end %>
+                      <% if version.budgeted? && version.budget_rupees %>
+                        <span><%= reward_rupees(version.budget_rupees) %> budget</span>
+                      <% end %>
+                    </div>
+                    <% if version.triggers.any? %>
+                      <span class="reward-campaign-activities"><%= version.triggers.keys.map { |key| Rewards::CampaignVersion::TRIGGERS.fetch(key, key.humanize) }.join(" · ") %></span>
+                    <% end %>
                   </div>
-                </td>
-              </tr>
-            <% end %>
-          </tbody>
-        </table>
-      </div>
+                </div>
+              </th>
+              <td>
+                <div class="reward-admin-row-actions">
+                  <%= button_to duplicate_admin_rewards_campaign_path(campaign), class: "btn reward-admin-icon-button",
+                    aria: { label: "Duplicate #{campaign.name}" }, title: "Duplicate #{campaign.name}" do %>
+                    <i class="bi bi-copy" aria-hidden="true"></i>
+                  <% end %>
+                  <%= link_to edit_path, class: "btn reward-admin-button reward-admin-edit", aria: { label: "Edit #{campaign.name}" } do %>
+                    Edit<i class="bi bi-arrow-right" aria-hidden="true"></i>
+                  <% end %>
+                </div>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
       <% if @campaigns.total_pages > 1 %><div class="reward-panel-body"><%= paginate @campaigns %></div><% end %>
     </section>
   <% end %>

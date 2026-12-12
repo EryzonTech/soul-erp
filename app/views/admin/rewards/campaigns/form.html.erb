@@ -1,119 +1,166 @@
 <%= render layout: "rewards/page", locals: { title: @campaign.persisted? ? "Edit campaign" : "New campaign", admin_navigation: true } do %>
   <%= render "rewards/errors", messages: @form_errors %>
-  <% model_options = @model_versions.map { |version| ["#{version.name} · version #{version.id}", version.id] } %>
+  <% model_options = @model_versions.map { |version| ["#{version.name} · version #{version.id}", version.id,
+    { data: { budgeted: version.budgeted? } }] } %>
+  <% cash_options, calendar_options = model_options.partition { |_, _, attributes| attributes.dig(:data, :budgeted) } %>
+  <% model_groups = [["Campaign budget", cash_options], ["Probability", calendar_options]].reject { |_, options| options.empty? } %>
+  <% budgeted = @version.budgeted? %>
+  <% locked = @budget_plan.present? %>
   <%= form_with model: @version, scope: :reward_campaign,
       url: @campaign.persisted? ? admin_rewards_campaign_path(@campaign) : admin_rewards_campaigns_path,
       method: @campaign.persisted? ? :patch : :post, class: "reward-flow",
-      data: { controller: "rewards-options", action: "change->rewards-options#updateSummary", rewards_options_url_value: options_admin_rewards_campaigns_path,
+      data: { controller: "rewards-options rewards-budget",
+        action: "change->rewards-options#updateSummary change->rewards-budget#changed input->rewards-budget#changed",
+        rewards_budget_url_value: preview_admin_rewards_campaigns_path, rewards_budget_campaign_value: true, rewards_budget_locked_value: locked,
+        rewards_options_url_value: options_admin_rewards_campaigns_path,
+        rewards_options_assignment_groups_value: (locked ? nil : @available_assignment_groups),
         rewards_options_today_value: Rewards::ZONE.today.iso8601 } do |f| %>
     <%= hidden_field_tag :expected_version_id, @expected_version_id if @campaign.persisted? %>
-    <section class="reward-panel" aria-labelledby="reward-campaign-details">
-      <header class="reward-panel-heading">
-        <h2 id="reward-campaign-details" class="h5 fw-semibold">Campaign details</h2>
-        <span><span class="visually-hidden">Current status</span> <%= reward_status_badge(@saved_status == "inactive" ? "paused" : @saved_status) %></span>
-      </header>
-      <div class="reward-panel-body">
-        <%= f.hidden_field :status, value: @saved_status %>
-        <%= f.label :name, "Campaign name", class: "form-label" %>
-        <%= f.text_field :name, required: true, maxlength: 120, class: "form-control" %>
-        <%= reward_field_errors(@field_errors, :name) %>
-      </div>
-    </section>
-
-    <section class="reward-panel" aria-labelledby="reward-campaign-audience">
-      <header class="reward-panel-heading"><h2 id="reward-campaign-audience" class="h5 fw-semibold">Who can earn</h2></header>
-      <div class="reward-panel-body">
-        <div class="row g-3">
-          <div class="col-md-6">
-            <%= render "picker", target: "institutes", label: "Institutes", select_all: "Select all institutes", name: "reward_campaign[institute_ids][]",
-              options: @institutes.map { |institute| [institute.id, institute.name] }, selected: @version.institute_ids, empty: "No institutes are available." %>
+    <% if locked %>
+      <% %i[institute_ids assignment_ids].each do |field| %>
+        <% @version.public_send(field).each do |id| %><%= hidden_field_tag "reward_campaign[#{field}][]", id, id: nil %><% end %>
+      <% end %>
+      <% %i[starts_on ends_on model_version_id budget_rupees].each do |field| %>
+        <%= hidden_field_tag "reward_campaign[#{field}]", @version.public_send(field), id: nil %>
+      <% end %>
+    <% end %>
+    <div class="reward-admin-editor">
+      <div class="reward-flow">
+        <section class="reward-panel" aria-labelledby="reward-campaign-details">
+          <header class="reward-panel-heading">
+            <h2 id="reward-campaign-details" class="h5 fw-semibold">Campaign details</h2>
+            <span><span class="visually-hidden">Current status</span> <%= reward_status_badge(@saved_status == "inactive" ? "paused" : @saved_status) %></span>
+          </header>
+          <div class="reward-panel-body">
+            <%= f.hidden_field :status, value: @saved_status %>
+            <%= f.label :name, "Campaign name", class: "form-label" %>
+            <%= f.text_field :name, required: true, maxlength: 120, class: "form-control" %>
+            <%= reward_field_errors(@field_errors, :name) %>
           </div>
-          <div class="col-md-6">
-            <%= render "picker", target: "assignments", label: "Linked assignments", select_all: "Select all assignments", name: "reward_campaign[assignment_ids][]",
-              groups: @assignment_groups, selected: @version.assignment_ids,
-              empty: @version.institute_ids.empty? ? "Choose an institute to see its assignments." : "There are no assignments for these institutes." %>
-          </div>
-        </div>
-        <p class="form-text mt-3 mb-0">Link assignments to award cards for starting, submitting, or answering selected questions.</p>
-        <p class="form-text mb-0">Select all skips inactive or completed assignments and assignments outside the earning window.</p>
-        <%= reward_field_errors(@field_errors, :institute_ids, :assignment_ids) %>
-        <p hidden class="small text-danger mt-2 mb-0" role="alert" data-rewards-options-target="error">Options could not load. Change the selection to retry.</p>
-      </div>
-    </section>
+        </section>
 
-    <section class="reward-panel" aria-labelledby="reward-campaign-triggers">
-      <header class="reward-panel-heading"><h2 id="reward-campaign-triggers" class="h5 fw-semibold">When and how they earn</h2></header>
-      <div class="reward-panel-body d-grid gap-2">
-        <div class="row g-3 mb-1">
-          <div class="col-sm-6"><%= f.label :starts_on, "First day to earn", class: "form-label" %><%= f.date_field :starts_on, class: "form-control",
-            data: { rewards_options_target: "campaignStart", action: "change->rewards-options#syncAssignmentBulk" } %></div>
-          <div class="col-sm-6"><%= f.label :ends_on, "Last day to earn", class: "form-label" %><%= f.date_field :ends_on, class: "form-control",
-            data: { rewards_options_target: "campaignEnd", action: "change->rewards-options#syncAssignmentBulk" } %></div>
-        </div>
-        <%= reward_field_errors(@field_errors, :starts_on, :ends_on) %>
-        <p class="form-text mb-2">Dates and login times use India Standard Time.</p>
-        <%= reward_field_errors(@field_errors, :triggers) %>
-        <% Rewards::CampaignVersion::TRIGGERS.each do |key, title| %>
-          <% options = @version.triggers.fetch(key, {}) %>
-          <% prefix = "reward_campaign[triggers][#{key}]" %>
-          <% assignment_trigger = Rewards::CampaignVersion::ASSIGNMENT_TRIGGERS.include?(key) %>
-          <% limits = Rewards::CampaignVersion::LIMITS.except(*(assignment_trigger ? [] : ["assignment"])) %>
-          <fieldset id="reward-settings-<%= key %>" class="reward-trigger" data-rewards-options-target="trigger"
-            data-key="<%= key %>" <%= "disabled hidden" if options.empty? %>>
-            <legend class="visually-hidden"><%= title %> settings</legend>
-            <%= hidden_field_tag "#{prefix}[enabled]", "1" %>
-            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-              <strong><%= title %></strong>
-              <button type="button" class="btn btn-sm btn-outline-secondary" aria-label="Remove <%= title %>"
-                data-action="rewards-options#removeTrigger">Remove</button>
-            </div>
-            <div class="row g-3">
+        <section class="reward-panel" aria-labelledby="reward-campaign-audience">
+          <header class="reward-panel-heading"><h2 id="reward-campaign-audience" class="h5 fw-semibold">Who can earn</h2></header>
+          <div class="reward-panel-body">
+            <fieldset class="row g-3" <%= "disabled" if locked %>>
+              <legend class="visually-hidden">Select institutes and assignments</legend>
               <div class="col-md-6">
-                <%= label_tag "reward-limit-#{key}", "How often", class: "form-label" %>
-                <%= select_tag "#{prefix}[limit]", options_for_select(limits.invert, options.fetch("limit", "day")),
-                  class: "form-select", id: "reward-limit-#{key}" %>
+                <%= render "picker", target: "institutes", label: "Institutes", select_all: "Select all institutes", name: "reward_campaign[institute_ids][]",
+                  options: @institutes.map { |institute| [institute.id, institute.name] }, selected: @version.institute_ids, empty: "No institutes are available." %>
               </div>
-              <% if key == "timed_login" %>
-                <div class="col-md-6">
-                  <%= label_tag "reward-login-time", "Local login time", class: "form-label" %>
-                  <%= time_field_tag "#{prefix}[time]", options["time"], id: "reward-login-time", class: "form-control" %>
+              <div class="col-md-6">
+                <%= render "picker", target: "assignments", label: "Linked assignments", select_all: "Select all assignments", name: "reward_campaign[assignment_ids][]",
+                  groups: @assignment_groups, selected: @version.assignment_ids,
+                  empty: @version.institute_ids.empty? ? "Choose an institute to see its assignments." : "There are no assignments for these institutes." %>
+              </div>
+            </fieldset>
+            <p class="reward-campaign-roster" aria-live="polite"><i class="bi bi-people" aria-hidden="true"></i><strong data-rewards-budget-target="population"><%= number_with_delimiter(@participant_count) %></strong> eligible participants in linked assignments</p>
+            <p class="form-text mt-3 mb-0">Link assignments to award cards for starting, submitting, or answering selected questions.</p>
+            <p class="form-text mb-0">Select all includes active assignments that overlap the earning window and run through the last earning day.</p>
+            <p class="form-text mb-0" data-rewards-options-target="assignmentStatus" role="status"></p>
+            <%= reward_field_errors(@field_errors, :institute_ids, :assignment_ids) %>
+            <p hidden class="small text-danger mt-2 mb-0" role="alert" data-rewards-options-target="error">
+              Questions could not load.
+              <button type="button" class="btn reward-admin-button" data-action="rewards-options#refreshQuestions">Retry</button>
+            </p>
+          </div>
+        </section>
+
+        <section class="reward-panel" aria-labelledby="reward-campaign-triggers">
+          <header class="reward-panel-heading"><h2 id="reward-campaign-triggers" class="h5 fw-semibold">When and how they earn</h2></header>
+          <div class="reward-panel-body d-grid gap-2">
+            <div class="row g-3 mb-1">
+              <div class="col-sm-6"><%= f.label :starts_on, "First day to earn", class: "form-label" %><%= f.date_field :starts_on, class: "form-control",
+                disabled: locked, data: { budget_input: true, rewards_options_target: "campaignStart",
+                  action: "input->rewards-options#syncAssignmentBulk change->rewards-options#syncAssignmentBulk" } %></div>
+              <div class="col-sm-6"><%= f.label :ends_on, "Last day to earn", class: "form-label" %><%= f.date_field :ends_on, class: "form-control",
+                disabled: locked, data: { budget_input: true, rewards_options_target: "campaignEnd",
+                  action: "input->rewards-options#syncAssignmentBulk change->rewards-options#syncAssignmentBulk" } %></div>
+            </div>
+            <%= reward_field_errors(@field_errors, :starts_on, :ends_on) %>
+            <p class="form-text mb-2">Dates and login times use India Standard Time.</p>
+            <%= reward_field_errors(@field_errors, :triggers) %>
+            <% Rewards::CampaignVersion::TRIGGERS.each do |key, title| %>
+              <% options = @version.triggers.fetch(key, {}) %>
+              <% prefix = "reward_campaign[triggers][#{key}]" %>
+              <% assignment_trigger = Rewards::CampaignVersion::ASSIGNMENT_TRIGGERS.include?(key) %>
+              <% limits = Rewards::CampaignVersion::LIMITS.except(*(assignment_trigger ? [] : ["assignment"])) %>
+              <fieldset id="reward-settings-<%= key %>" class="reward-trigger" data-rewards-options-target="trigger"
+                data-key="<%= key %>" <%= "disabled hidden" if options.empty? %>>
+                <legend class="visually-hidden"><%= title %> settings</legend>
+                <%= hidden_field_tag "#{prefix}[enabled]", "1" %>
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                  <strong><%= title %></strong>
+                  <button type="button" class="btn reward-admin-button" aria-label="Remove <%= title %>"
+                    data-action="rewards-options#removeTrigger">Remove</button>
                 </div>
-              <% elsif key == "selected_question" %>
-                <div class="col-12">
-                  <%= render "picker", target: "questions", label: "Selected questions", select_all: "Select all questions", name: "#{prefix}[question_ids][]",
-                    options: @questions.map { |question| [question.id, question.title] }, selected: options["question_ids"],
-                    empty: @version.assignment_ids.empty? ? "Link an assignment to see its questions." : "There are no questions for these assignments." %>
+                <div class="row g-3">
+                  <div class="col-md-6">
+                    <%= label_tag "reward-limit-#{key}", "How often", class: "form-label" %>
+                    <%= select_tag "#{prefix}[limit]", options_for_select(limits.invert, options.fetch("limit", "day")),
+                      class: "form-select", id: "reward-limit-#{key}" %>
+                  </div>
+                  <% if key == "timed_login" %>
+                    <div class="col-md-6">
+                      <%= label_tag "reward-login-time", "Local login time", class: "form-label" %>
+                      <%= time_field_tag "#{prefix}[time]", options["time"], id: "reward-login-time", class: "form-control" %>
+                    </div>
+                  <% elsif key == "selected_question" %>
+                    <div class="col-12">
+                      <%= render "picker", target: "questions", label: "Selected questions", select_all: "Select all questions", name: "#{prefix}[question_ids][]",
+                        options: @questions.map { |question| [question.id, question.title] }, selected: options["question_ids"],
+                        empty: @version.assignment_ids.empty? ? "Link an assignment to see its questions." : "There are no questions for these assignments." %>
+                    </div>
+                  <% end %>
                 </div>
+              </fieldset>
+            <% end %>
+            <div class="row mt-2">
+              <div class="col-sm-6">
+                <%= label_tag "reward-trigger-choice", "Add another trigger", class: "form-label" %>
+                <%= select_tag "reward-trigger-choice",
+                  options_for_select(Rewards::CampaignVersion::TRIGGERS.invert), include_blank: "Choose an activity",
+                  class: "form-select", data: { rewards_options_target: "triggerChoice", action: "change->rewards-options#addTrigger" } %>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section class="reward-panel" aria-labelledby="reward-campaign-schedule" id="reward-campaign-distribution">
+        <header class="reward-panel-heading">
+          <h2 id="reward-campaign-schedule" class="h5 fw-semibold">What they can win</h2>
+          <span class="reward-admin-icon" aria-hidden="true"><i class="bi bi-wallet2"></i></span>
+        </header>
+        <div class="reward-panel-body">
+          <% if locked %><p class="small text-muted">The model, budget, earning dates, and assignment roster were fixed at first activation.</p><% end %>
+          <div class="row g-3">
+            <div class="col-sm-6">
+              <%= f.label :model_version_id, "Reward model", class: "form-label" %>
+              <%= f.select :model_version_id, grouped_options_for_select(model_groups, @version.model_version_id),
+                { include_blank: "Choose a reward model" }, disabled: locked,
+                class: "form-select", data: { budget_input: true, rewards_budget_target: "selectedModel" } %>
+              <% if model_options.empty? %>
+                <p class="form-text mb-0"><%= link_to "Create or activate a reward model", admin_rewards_models_path %> before activating the campaign.</p>
               <% end %>
             </div>
-          </fieldset>
-        <% end %>
-        <div class="row mt-2">
-          <div class="col-sm-6">
-            <%= label_tag "reward-trigger-choice", "Add another trigger", class: "form-label" %>
-            <%= select_tag "reward-trigger-choice",
-              options_for_select(Rewards::CampaignVersion::TRIGGERS.invert), include_blank: "Choose an activity",
-              class: "form-select", data: { rewards_options_target: "triggerChoice", action: "change->rewards-options#addTrigger" } %>
+            <div class="col-sm-6" data-rewards-budget-target="budgetField" <%= "hidden" unless budgeted %>>
+              <%= f.label :budget_rupees, "Total cash budget (₹)", class: "form-label" %>
+              <%= f.number_field :budget_rupees, value: @version.budget_rupees_before_type_cast, min: 1, step: 1,
+                disabled: locked || !budgeted, class: "form-control", data: { budget_input: true } %>
+              <%= reward_field_errors(@field_errors, :budget_rupees) %>
+            </div>
+          </div>
+          <%= reward_field_errors(@field_errors, :model_version) %>
+          <div class="reward-campaign-budget-preview" data-rewards-budget-target="previewPanel" <%= "hidden" unless budgeted %>>
+            <h3 class="h6 mt-3"><%= locked ? "Reserved distribution" : "Distribution preview" %></h3>
+            <div data-rewards-budget-target="preview" aria-live="polite">
+              <%= render "admin/rewards/budget_preview", **@budget_preview %>
+            </div>
           </div>
         </div>
-      </div>
-    </section>
-
-    <section class="reward-panel" aria-labelledby="reward-campaign-schedule">
-      <header class="reward-panel-heading"><h2 id="reward-campaign-schedule" class="h5 fw-semibold">What they can win</h2></header>
-      <div class="reward-panel-body">
-        <div class="row">
-          <div class="col-sm-6">
-            <%= f.label :model_version_id, "Reward model", class: "form-label" %>
-            <%= f.select :model_version_id, model_options, { include_blank: "Choose a reward model" }, class: "form-select" %>
-            <% if model_options.empty? %>
-              <p class="form-text mb-0"><%= link_to "Create or activate a reward model", admin_rewards_models_path %> before activating the campaign.</p>
-            <% end %>
-          </div>
-        </div>
-        <%= reward_field_errors(@field_errors, :model_version) %>
-      </div>
-    </section>
+      </section>
+    </div>
 
     <details class="reward-panel reward-panel-body reward-calendar" <%= "open" if @field_errors && %i[reveal_by daily_cap calendar description rules].any? { |field| @field_errors[field].present? } %>>
       <summary>Advanced settings</summary>
@@ -140,16 +187,17 @@
             <%= reward_field_errors(@field_errors, :daily_cap) %>
           </div>
         </div>
-        <h2 class="h6 fw-semibold">Reward calendar</h2>
-        <p class="form-text mt-0">Day 1 is the first day participants can earn cards. Days without an override use the selected model.</p>
         <%= reward_field_errors(@field_errors, :calendar) %>
+        <fieldset data-rewards-budget-target="calendar" <%= "hidden disabled" if budgeted %>>
+        <legend class="h6 fw-semibold">Reward calendar</legend>
+        <p class="form-text mt-0">Day 1 is the first day participants can earn cards. Days without an override use the selected model.</p>
         <div class="d-grid gap-2" data-rewards-options-target="calendarRows">
           <% @version.calendar.sort_by { |day, _| day.to_i }.each do |day, model_id| %>
-            <%= render "calendar_override", day: day, model_id: model_id, model_options: model_options %>
+            <%= render "calendar_override", day: day, model_id: model_id, model_options: calendar_options %>
           <% end %>
         </div>
         <template data-rewards-options-target="calendarTemplate">
-          <%= render "calendar_override", day: "NEW_DAY", model_id: nil, model_options: model_options %>
+          <%= render "calendar_override", day: "NEW_DAY", model_id: nil, model_options: calendar_options %>
         </template>
         <div class="row mt-3">
           <div class="col-sm-6">
@@ -159,6 +207,7 @@
               data: { rewards_options_target: "calendarChoice", action: "change->rewards-options#addCalendarOverride" } %>
           </div>
         </div>
+        </fieldset>
       </div>
     </details>
     <% if @overlapping_campaigns %>

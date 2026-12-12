@@ -1,0 +1,136 @@
+<%= render layout: "rewards/page", locals: { title: @record.persisted? ? "Edit reward model" : "New reward model",
+  description: "Set up cash tiers, coins, and Better Luck for your campaigns.", admin_navigation: true } do %>
+  <%= render "rewards/errors", messages: @form_errors %>
+  <%= form_with model: @version, scope: :reward_model,
+    url: @record.persisted? ? admin_rewards_model_path(@record) : admin_rewards_models_path,
+    method: @record.persisted? ? :patch : :post, authenticity_token: form_authenticity_token,
+    class: "reward-flow", data: { turbo: false, controller: "rewards-budget",
+      rewards_budget_url_value: preview_admin_rewards_models_path(live: 1),
+      action: "input->rewards-budget#changed" } do |f| %>
+    <%= hidden_field_tag :editing_id, @record.id if @record.persisted? %>
+    <%= hidden_field_tag :expected_version_id, @expected_version_id if @record.persisted? %>
+    <div class="reward-admin-editor">
+      <div class="reward-flow">
+        <section class="reward-panel" aria-labelledby="cash-model-details">
+          <header class="reward-panel-heading"><h2 id="cash-model-details" class="h5">Model details</h2></header>
+          <div class="reward-panel-body">
+            <div class="row g-3">
+              <div class="col-sm-8">
+                <%= f.label :name, "Model name", class: "form-label" %>
+                <%= f.text_field :name, class: "form-control", maxlength: 120, required: true %>
+              </div>
+              <div class="col-sm-4">
+                <%= f.label :status, class: "form-label" %>
+                <%= f.select :status, %w[draft active inactive].map { |value| [value.humanize, value] }, {}, class: "form-select" %>
+              </div>
+              <div class="col-12">
+                <%= f.label :description, class: "form-label" %>
+                <%= f.text_area :description, rows: 2, class: "form-control" %>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="reward-panel" aria-labelledby="cash-tiers">
+          <header class="reward-panel-heading">
+            <h2 id="cash-tiers" class="h5">Cash tiers</h2>
+            <a href="#reward-model-preview" class="reward-model-preview-link">View preview <i class="bi bi-arrow-down" aria-hidden="true"></i></a>
+          </header>
+          <div class="reward-panel-body">
+            <div class="reward-model-winning-share">
+              <div>
+                <%= f.label :winning_share, "Total winning share (%)", class: "form-label" %>
+                <p id="reward-winning-share-help" class="form-text mb-0">The share of participants eligible for cash.</p>
+              </div>
+              <%= f.number_field :winning_share, value: @raw_model&.fetch(:winning_share, nil) || reward_share(@version.winning_share),
+                step: "0.01", min: "0.01", max: 100, class: "form-control", aria: { describedby: "reward-winning-share-help" },
+                data: { budget_input: true } %>
+            </div>
+            <p class="form-text reward-model-tier-help">Each tier takes its winner share from the cash-eligible group that remains.</p>
+            <%= reward_field_errors(@version.errors, :winning_share, :outcomes) if @form_errors %>
+            <div class="reward-model-tier-list">
+              <div class="reward-model-tier-head" aria-hidden="true">
+                <span>Tier name</span><span>Winner share (%)</span><span>Budget share (%)</span>
+              </div>
+              <div class="reward-budget-tiers" data-rewards-budget-target="tiers">
+                <% rows = @raw_rows || @version.outcomes.map do |row|
+                     row.merge("winner_share" => reward_share(row["winner_share"]), "budget_share" => reward_share(row["budget_share"]))
+                   end %>
+                <% rows.each_with_index do |row, index| %>
+                  <%= render "budget_tier", row: row, index: index %>
+                <% end %>
+              </div>
+              <template data-rewards-budget-target="template"><%= render "budget_tier", row: {}, index: "NEW_ROW" %></template>
+            </div>
+            <div class="reward-model-tier-footer">
+              <button type="button" class="btn reward-admin-button" data-action="rewards-budget#add" data-rewards-budget-target="add">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i>Add cash tier
+              </button>
+              <% total = @version.outcomes.sum { |row| row["budget_share"].to_i } %>
+              <p class="reward-probability-total" data-rewards-budget-target="total" data-complete="<%= total == Rewards::BASIS_POINTS %>" role="status"><%= reward_share(total) %>% of budget assigned</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="reward-panel" aria-labelledby="non-cash-outcomes">
+          <header class="reward-panel-heading"><h2 id="non-cash-outcomes" class="h5">Coins and Better Luck</h2></header>
+          <div class="reward-panel-body">
+            <p class="form-text mt-0 mb-3" id="reward-coin-share-help">Outside the cash-eligible group, participants who receive zero coins get Better Luck Next Time.</p>
+            <div class="row g-3">
+              <div class="col-sm-6">
+                <%= f.label :coin_share, "Coin recipients (%)", class: "form-label" %>
+                <%= f.number_field :coin_share, value: @raw_model&.fetch(:coin_share, nil) || reward_share(@version.coin_share),
+                  step: "0.01", min: 0, max: 100, class: "form-control", aria: { describedby: "reward-coin-share-help" },
+                  data: { budget_input: true, rewards_budget_target: "coinShare" } %>
+              </div>
+              <div class="col-sm-6" data-rewards-budget-target="coinField" <%= "hidden" if @version.coin_share.to_i.zero? %>>
+                <%= f.label :coin_amount, "Coins per recipient", class: "form-label" %>
+                <%= f.number_field :coin_amount, value: @raw_model&.fetch(:coin_amount, nil) || @version.coin_amount,
+                  min: 1, step: 1, class: "form-control", data: { budget_input: true } %>
+              </div>
+            </div>
+            <%= reward_field_errors(@version.errors, :coin_share, :coin_amount) if @form_errors %>
+          </div>
+        </section>
+      </div>
+
+      <section class="reward-panel reward-budget-preview-panel" id="reward-model-preview" aria-labelledby="cash-model-preview">
+        <header class="reward-panel-heading">
+          <h2 id="cash-model-preview" class="h5">Distribution preview</h2>
+          <span class="reward-admin-icon" aria-hidden="true"><i class="bi bi-bar-chart-line"></i></span>
+        </header>
+        <div class="reward-panel-body">
+          <div class="row g-2">
+            <div class="col-6">
+              <%= label_tag :sample_budget, "Sample budget (₹)", class: "form-label" %>
+              <%= number_field_tag :sample_budget, @sample_budget, min: 1, step: 1, class: "form-control",
+                data: { budget_input: true, rewards_budget_target: "sampleBudget" } %>
+            </div>
+            <div class="col-6">
+              <%= label_tag :sample_population, "Sample participants", class: "form-label" %>
+              <%= number_field_tag :sample_population, @sample_population, min: 1, max: 1_000_000, step: 1, class: "form-control",
+                data: { budget_input: true, rewards_budget_target: "samplePopulation" } %>
+            </div>
+          </div>
+          <div class="reward-model-preview-actions">
+            <button type="button" class="btn reward-admin-button" data-action="rewards-budget#loadExample">Load example</button>
+            <button type="submit" class="btn reward-admin-button" formnovalidate data-rewards-budget-target="manualPreview"
+              formaction="<%= preview_admin_rewards_models_path(anchor: "reward-model-preview") %>">Preview</button>
+          </div>
+          <div data-rewards-budget-target="preview" aria-live="polite">
+            <%= render "admin/rewards/budget_preview", model_preview: true, **(@budget_preview || { summary: nil, messages: [] }) %>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="reward-form-actions">
+      <%= link_to "Cancel", admin_rewards_models_path, class: "btn reward-admin-button" %>
+      <% if @revision_conflict %>
+        <%= link_to "Open current version", edit_admin_rewards_model_path(@record), class: "btn btn-primary" %>
+      <% else %>
+        <%= f.submit "Save model version", class: "btn btn-primary" %>
+      <% end %>
+    </div>
+  <% end %>
+<% end %>

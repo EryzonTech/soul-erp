@@ -1,0 +1,23 @@
+<table class="table table-hover align-middle reward-wide-table reward-report-table reward-report-campaigns">
+  <thead><tr><th scope="col">Campaign</th><th scope="col">Institute</th><th scope="col">Assignment</th><th scope="col">Campaign dates</th><th scope="col">Model</th><th scope="col" class="text-end">Eligible</th>
+    <th scope="col" class="text-end">Issued</th><th scope="col" class="text-end">Scratched</th><th scope="col" class="text-end">Expired</th><th scope="col" class="text-end">Cash awarded</th><th scope="col" class="text-end">Coins awarded</th></tr></thead>
+  <tbody>
+    <% @campaign_rows.each do |row| %>
+      <% campaign = @campaign_versions.fetch(row.campaign_version_id) %>
+      <% model = @model_versions.fetch(row.model_version_id) %>
+      <tr><th scope="row"><%= campaign.name %><span class="reward-report-version">Version <%= campaign.id %></span></th>
+        <td><%= @institute_names[row.institute_id] %></td><td><%= row.assignment_name.presence || "—" %></td>
+        <td>
+          <% if campaign.starts_on && campaign.ends_on %>
+            <time class="reward-report-date" datetime="<%= campaign.starts_on %>"><%= l(campaign.starts_on, format: "%d %b %Y") %></time>
+            <span class="reward-report-date">to <time datetime="<%= campaign.ends_on %>"><%= l(campaign.ends_on, format: "%d %b %Y") %></time></span>
+          <% else %>
+            —
+          <% end %>
+        </td>
+        <td><%= model.name %><span class="reward-report-version">Version <%= model.id %></span></td>
+        <td class="text-end"><%= row.eligible_count %></td><td class="text-end"><%= row.issued_count || 0 %></td><td class="text-end"><%= row.scratched_count || 0 %></td><td class="text-end"><%= row.expired_count || 0 %></td>
+        <td class="text-end"><%= reward_amount(row.money || 0, "money") %></td><td class="text-end"><%= reward_amount(row.coins.to_i, "coins") %></td></tr>
+    <% end %>
+  </tbody>
+</table>
