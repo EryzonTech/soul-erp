@@ -147,19 +147,21 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
     model_form = { name: "Cash model", status: "active", winning_share: "100.00", coin_share: "0",
       outcomes: { "0" => { category: "Cash prize", winner_share: "50", budget_share: "100" } } }
     assert_no_difference "Rewards::Model.count" do
-      post preview_admin_rewards_models_path(live: 1), params: { reward_model: model_form, sample_budget: "1000", sample_population: "200" }
+      post preview_admin_rewards_models_path(live: 1), params: { reward_model: model_form.merge(budget_rupees: "1000"), sample_population: "200" }
       assert_response :success
       assert_select "[data-budget-allocated='1000']"
     end
-    post admin_rewards_models_path, params: { reward_model: model_form, sample_budget: "1000", sample_population: "200" }
+    post admin_rewards_models_path, params: { reward_model: model_form.merge(budget_rupees: "127"), sample_population: "200" }
     assert_redirected_to admin_rewards_models_path
     model = Rewards::Model.find_by!(name: "Cash model").current_version
+    assert_equal 127, model.budget_rupees
     assert_equal 10_000, model.winning_share
     assert_nil model.coin_amount
     post duplicate_admin_rewards_model_path(model.model)
     copy = Rewards::Model.budgeted.find_by!(name: "Copy of Cash model")
     assert_redirected_to edit_admin_rewards_model_path(copy)
     assert_equal model.outcomes, copy.current_version.outcomes
+    assert_equal 127, copy.current_version.budget_rupees
 
     get new_admin_rewards_campaign_path
     assert_select "input[name='reward_campaign[budget_rupees]']:not([value])"
@@ -214,7 +216,7 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
 
     post duplicate_admin_rewards_campaign_path(campaign)
     duplicate = Rewards::Campaign.find_by!(name: "Copy of Budgeted campaign")
-    assert_nil duplicate.current_version.budget_rupees
+    assert_equal 127, duplicate.current_version.budget_rupees
     assert_nil duplicate.budget_plan
   end
 

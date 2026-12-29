@@ -21,7 +21,7 @@ module Rewards
     end
 
     def save_version!(name:, status:, description:, outcomes:, actor:, expected_version_id: nil,
-      winning_share: nil, coin_share: nil, coin_amount: nil)
+      budget_rupees: nil, winning_share: nil, coin_share: nil, coin_amount: nil)
       Setting.with_configuration_lock do
         if persisted?
           lock!
@@ -31,7 +31,7 @@ module Rewards
         previous_status = self.status
         update!(name: name, status: status)
         version = versions.create!(name: name, status: status, description: description, outcomes: outcomes,
-          winning_share: winning_share, coin_share: coin_share, coin_amount: coin_amount)
+          budget_rupees: budget_rupees, winning_share: winning_share, coin_share: coin_share, coin_amount: coin_amount)
         if previous_status == "active" && status != "active" && CampaignVersion.active_using_model?(id)
           errors.add(:status, "is in use by an active campaign")
           raise ActiveRecord::RecordInvalid, self

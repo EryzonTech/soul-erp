@@ -12,6 +12,20 @@ module Rewards
     validates :coin_amount, inclusion: { in: 1..MAX_REWARD, message: "must be a positive whole number of coins within the reward limit" },
       if: -> { budgeted? && (coin_share.to_i.positive? || coin_amount.present?) }
     validate :validate_distribution
+    validate :validate_budget
+
+    # Preserve historical versions for issued cards, but do not offer an older
+    # cap (or an uncapped preset) for a new allocation after a budget is published.
+    scope :available_for_allocation, -> {
+      where(<<~SQL.squish)
+        NOT EXISTS (
+          SELECT 1 FROM reward_model_versions newer
+          WHERE newer.model_id = reward_model_versions.model_id
+            AND newer.id > reward_model_versions.id
+            AND newer.status = 'active' AND newer.budget_rupees IS NOT NULL
+        )
+      SQL
+    }
 
     def budgeted?
       model&.budgeted?
@@ -29,6 +43,15 @@ module Rewards
     end
 
     private
+
+    def validate_budget
+      raw = budget_rupees_before_type_cast
+      return if raw.blank?
+
+      unless budgeted? && raw.to_s.match?(/\A\d{1,19}\z/) && budget_rupees.between?(1, CampaignVersion::MAX_BUDGET_RUPEES)
+        errors.add(:budget_rupees, "must be a positive whole-rupee amount")
+      end
+    end
 
     def validate_distribution
       if !outcomes.is_a?(Array) || outcomes.empty? || outcomes.size > 100

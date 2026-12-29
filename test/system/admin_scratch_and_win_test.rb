@@ -67,6 +67,36 @@ class AdminScratchAndWinTest < ApplicationSystemTestCase
     assert_no_field "Day 1", exact: true
   end
 
+  test "model budgets automatically split on every schedule change" do
+    a, b = [ 1000, 600 ].map do |amount|
+      Rewards::Model.new(distribution: "budgeted").save_version!(name: "Pool #{amount}", status: "active",
+        description: "", actor: users(:master_admin), budget_rupees: amount, winning_share: 10000, coin_share: 0,
+        outcomes: [ { "category" => "Cash", "winner_share" => 10000, "budget_share" => 10000 } ])
+    end
+    visit new_admin_rewards_campaign_path
+    fill_in "Campaign name", with: "Auto distribution"
+    fill_in "First day to earn", with: Rewards::ZONE.today
+    fill_in "Last day to earn", with: Rewards::ZONE.today + 1
+    select "Pool 1000 · version #{a.id}", from: "Reward model"
+    assert_field "Total cash budget (₹)", with: "1000", readonly: true
+    check "Set a model and budget for each day"
+    [ 1, 2 ].each { |day| assert_field "reward_campaign_daily_budgets_#{day}", with: "500", readonly: true }
+    fill_in "Last day to earn", with: Rewards::ZONE.today + 2
+    assert_field "reward_campaign_daily_budgets_1", with: "334"
+    select "Pool 600 · version #{b.id}", from: "schedule-model-2"
+    assert_field "reward_campaign_daily_budgets_1", with: "500"
+    assert_field "reward_campaign_daily_budgets_2", with: "600"
+    assert_field "reward_campaign_daily_budgets_3", with: "500"
+    assert_text "₹1,600 total"
+    fill_in "Last day to earn", with: Rewards::ZONE.today + 27
+    click_button "Copy week 1 to all weeks"
+    assert_field "reward_campaign_daily_budgets_9", with: "150"
+    assert_field "reward_campaign_daily_budgets_1", with: "42"
+    click_button "Save draft"
+    assert_current_path admin_rewards_root_path
+    assert_equal 1600, Rewards::Campaign.find_by!(name: "Auto distribution").current_version.budget_rupees
+  end
+
   test "daily editor copies a week and keeps later changes independent" do
     Rewards::TemplateModels.install!(actor: users(:master_admin))
     base, special = %w[A G].map { |code| Rewards::Model.budgeted.find_by!(template_code: code).current_version }
@@ -107,7 +137,7 @@ class AdminScratchAndWinTest < ApplicationSystemTestCase
     Rewards::TemplateModels.install!(actor: users(:master_admin))
     model = Rewards::Model.budgeted.find_by!(template_code: "G")
     visit edit_admin_rewards_model_path(model)
-    assert_field "Sample budget (₹)", with: ""
+    assert_field "Model budget (₹)", with: ""
     assert_field "Sample participants", with: ""
     click_button "Load example"
     assert_selector "[data-budget-allocated='1000']"
@@ -118,11 +148,12 @@ class AdminScratchAndWinTest < ApplicationSystemTestCase
     fill_in "Coins per recipient", with: "5"
     assert_selector ".reward-budget-legend", text: /Cash\s*114\s*Coins\s*10\s*Better Luck\s*76/
     assert_text "50 coins total"
-    fill_in "Sample budget (₹)", with: "1237"
+    fill_in "Model budget (₹)", with: "1237"
     assert_selector "[data-budget-allocated='1237']"
     click_button "Save model version"
     assert_current_path admin_rewards_models_path
     assert_equal 5, model.current_version.coin_amount
+    assert_equal 1237, model.current_version.budget_rupees
   end
 
   test "cash campaign shows its live roster and blank budget before reserving the distribution" do

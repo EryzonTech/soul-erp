@@ -2,7 +2,7 @@
   <%= "hidden" unless @version.daily_schedule? %> <%= "disabled" if locked || !@version.daily_schedule? %>>
   <legend class="float-none w-auto h5 fw-semibold">Daily reward schedule</legend>
   <p class="small text-muted mb-2">Week 1 starts on the first earning day. Default uses the reward model above.
-    After day 28, the same four weeks repeat, including budgets. Only the first card each day can win.</p>
+    After day 28 the model order repeats. Each model budget is split across all its dates, with extra rupees going to its earliest dates. Only the first card each day can win.</p>
   <p class="small mb-2">Use a daily earning trigger so participants can earn a card each day.</p>
   <%= reward_field_errors(@field_errors, :daily_budgets, :calendar, :budget_rupees) %>
   <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
@@ -12,6 +12,7 @@
         data-week="all">Copy week 1 to all weeks</button>
     <% end %>
   </div>
+  <div data-rewards-budget-target="split" data-total="<%= "#{reward_rupees(@version.budget_rupees)} total across all earning days" if @version.budget_rupees %>" aria-live="polite"><%= render "admin/rewards/campaigns/model_split" %></div>
   <% 4.times do |week| %>
     <section class="reward-schedule-week" data-rewards-budget-target="week">
       <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
@@ -32,7 +33,7 @@
             <div class="input-group input-group-sm">
               <span class="input-group-text">₹</span>
               <%= number_field_tag "reward_campaign[daily_budgets][#{day}]", @version.daily_budgets[day],
-                min: 1, step: 1, class: "form-control", placeholder: "Budget",
+                readonly: @version.budget_split&.automatic?, min: 1, step: 1, class: "form-control", placeholder: "Budget",
                 aria: { label: "Day #{day} budget", describedby: "schedule-date-#{day}" }, data: { budget_input: true } %>
             </div>
           </div>

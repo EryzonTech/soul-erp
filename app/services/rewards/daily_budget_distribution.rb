@@ -35,7 +35,13 @@ module Rewards
         @errors[:ends_on] = "Choose a valid earning window to preview the daily schedule."
         return
       end
-      unless @version.scheduled_total&.between?(1, CampaignVersion::MAX_BUDGET_RUPEES)
+      split = @version.budget_split || ModelBudgetSplit.new(@version)
+      if split.errors.any?
+        @errors[:daily_budgets] = split.errors.join(" ")
+        return
+      end
+      total = split.automatic? ? split.total : @version.scheduled_total
+      unless total&.between?(1, CampaignVersion::MAX_BUDGET_RUPEES)
         @errors[:daily_budgets] = "Enter a positive whole-rupee budget for every earning day."
         return
       end
@@ -59,7 +65,7 @@ module Rewards
           population = @reserve ? members.size : @roster.count(on: date)
         end
 
-        budget = @version.daily_budgets.fetch(@version.schedule_key(date))
+        budget = split.automatic? ? split.amount_for(day) : @version.daily_budgets.fetch(@version.schedule_key(date))
         distribution = BudgetDistribution.new(model, budget_rupees: budget, population: population)
         unless distribution.valid?
           distribution.errors.each { |key, message| @errors[key] = "#{date} (#{model.name}): #{message}" }
@@ -70,7 +76,10 @@ module Rewards
         days << distribution.summary.slice("population", "cash_winners", "coin_recipients", "better_luck", "allocated_rupees")
           .merge("date" => date.iso8601, "model" => model.name, "model_version_id" => model.id)
       end
-      @summary = { "population" => population, "allocated_rupees" => days.sum { |row| row.fetch("allocated_rupees") }, "days" => days }
+      allocated = days.sum { |row| row.fetch("allocated_rupees") }
+      raise "Daily budget allocation mismatch" unless allocated == total
+
+      @summary = { "population" => population, "allocated_rupees" => allocated, "days" => days }
     end
   end
 end

@@ -44,7 +44,7 @@ module Admin
         record = ::Rewards::Model.new(distribution: "budgeted")
         record.save_version!(name: "Copy of #{version.name}".truncate(120), status: "draft", description: version.description,
           outcomes: version.outcomes, winning_share: version.winning_share, coin_share: version.coin_share,
-          coin_amount: version.coin_amount, actor: current_user)
+          budget_rupees: version.budget_rupees, coin_amount: version.coin_amount, actor: current_user)
         redirect_to edit_admin_rewards_model_path(record), notice: "Draft reward model copied.", status: :see_other
       end
 
@@ -66,12 +66,12 @@ module Admin
         response.headers["Cache-Control"] = "no-store"
         @version.valid?
         messages = @version.errors.where(:outcomes).concat(
-          %i[winning_share coin_share coin_amount].flat_map { |attribute| @version.errors.where(attribute) }
+          %i[budget_rupees winning_share coin_share coin_amount].flat_map { |attribute| @version.errors.where(attribute) }
         ).map(&:full_message)
         distribution = nil
         if messages.empty? && (@sample_budget.present? || @sample_population.present?)
           population = parse_scaled(@sample_population, 1)
-          budget = parse_scaled(@sample_budget, 1)
+          budget = @version.budget_rupees
           messages << "Enter a sample size from 1 to 1,000,000." unless population&.between?(1, 1_000_000)
           if messages.empty?
             distribution = ::Rewards::BudgetDistribution.new(@version, budget_rupees: budget, population: population)
@@ -88,14 +88,15 @@ module Admin
 
       def prepare_form
         @expected_version_id = params[:expected_version_id]
-        attributes = params.require(:reward_model).permit(:name, :description, :status, :winning_share, :coin_share, :coin_amount,
+        attributes = params.require(:reward_model).permit(:name, :description, :status, :budget_rupees, :winning_share, :coin_share, :coin_amount,
           outcomes: [ :kind, :category, :probability, :minimum, :maximum, :winner_share, :budget_share ])
         @raw_rows = (attributes.delete(:outcomes)&.values || []).first(101).map(&:to_h)
         outcomes = @record.budgeted? ? budget_tiers : probability_outcomes
         @version = ::Rewards::ModelVersion.new(name: attributes[:name].to_s.strip, status: attributes[:status],
           description: attributes[:description].to_s, outcomes: outcomes, model: @record)
         if @record.budgeted?
-          @sample_budget = params[:sample_budget].to_s
+          @sample_budget = attributes[:budget_rupees].to_s
+          @version.budget_rupees = @sample_budget.presence
           @sample_population = params[:sample_population].to_s
           @raw_model = attributes
           @version.assign_attributes(winning_share: parse_scaled(attributes[:winning_share], 100),
@@ -123,7 +124,11 @@ module Admin
       def save(record)
         @record = record
         prepare_form
-        @record.save_version!(name: @version.name, status: @version.status, description: @version.description,
+        if record.budgeted? && @version.status == "active" && @sample_budget.blank?
+          @version.errors.add(:budget_rupees, "is required to publish a model")
+          raise ActiveRecord::RecordInvalid, @version
+        end
+        @record.save_version!(budget_rupees: @version.budget_rupees_before_type_cast, name: @version.name, status: @version.status, description: @version.description,
           outcomes: @version.outcomes, winning_share: @version.winning_share, coin_share: @version.coin_share,
           coin_amount: @version.coin_amount, actor: current_user, expected_version_id: @expected_version_id)
         redirect_to admin_rewards_models_path, notice: "Reward model saved.", status: :see_other

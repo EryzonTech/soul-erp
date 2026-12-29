@@ -1,7 +1,7 @@
 <%= render layout: "rewards/page", locals: { title: @campaign.persisted? ? "Edit campaign" : "New campaign", admin_navigation: true } do %>
   <%= render "rewards/errors", messages: @form_errors %>
   <% model_options = @model_versions.map { |version| ["#{version.name} · version #{version.id}", version.id,
-    { data: { budgeted: version.budgeted? } }] } %>
+    { data: { budgeted: version.budgeted?, model_budget: version.budget_rupees } }] } %>
   <% cash_options, calendar_options = model_options.partition { |_, _, attributes| attributes.dig(:data, :budgeted) } %>
   <% model_groups = [["Campaign budget", cash_options], ["Probability", calendar_options]].reject { |_, options| options.empty? } %>
   <% budgeted = @version.budgeted? %>
@@ -152,7 +152,8 @@
             <div class="col-sm-6" data-rewards-budget-target="budgetField" <%= "hidden" if !budgeted || @version.daily_schedule? %>>
               <%= f.label :budget_rupees, "Total cash budget (₹)", class: "form-label" %>
               <%= f.number_field :budget_rupees, value: @version.budget_rupees_before_type_cast, min: 1, step: 1,
-                disabled: locked || !budgeted || @version.daily_schedule?, class: "form-control", data: { budget_input: true } %>
+                readonly: @version.model_version&.budget_rupees.present?, disabled: locked || !budgeted || @version.daily_schedule?, class: "form-control", data: { budget_input: true } %>
+              <p class="form-text" data-rewards-budget-target="budgetHint"></p>
               <%= reward_field_errors(@field_errors, :budget_rupees) %>
             </div>
           </div>

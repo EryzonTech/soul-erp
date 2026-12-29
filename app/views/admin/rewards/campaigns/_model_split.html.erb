@@ -1,0 +1,27 @@
+<% split = @version.budget_split %>
+<% if split&.automatic? && @version.daily_schedule? %>
+  <% if split.errors.any? %>
+    <p class="text-danger mb-0"><%= split.errors.to_sentence %></p>
+  <% elsif split.rows.any? %>
+    <div class="reward-table-wrap mt-2">
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th>Model</th><th>Days</th><th>Daily amounts</th><th>Model budget</th></tr></thead>
+        <tbody>
+          <% split.rows.each do |row| %>
+            <tr>
+              <th scope="row"><%= row.fetch("name") %></th>
+              <td><%= row.fetch("days") %></td>
+              <td>
+                <% if row.fetch("extra").positive? %>
+                  <%= row.fetch("extra") %> × <%= reward_rupees(row.fetch("base") + 1) %> +
+                <% end %>
+                <%= row.fetch("days") - row.fetch("extra") %> × <%= reward_rupees(row.fetch("base")) %>
+              </td>
+              <td><%= reward_rupees(row.fetch("budget")) %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  <% end %>
+<% end %>

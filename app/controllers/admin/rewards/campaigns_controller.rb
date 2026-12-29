@@ -58,7 +58,8 @@ module Admin
         response.headers["Cache-Control"] = "no-store"
         @version = ::Rewards::CampaignVersion.new(campaign_attributes)
         prepare_budget_preview
-        render json: { population: @participant_count,
+        render json: { population: @participant_count, amounts: @version.daily_budgets.transform_values(&:to_s),
+          total: @version.budget_rupees&.to_s, split: render_to_string(partial: "admin/rewards/campaigns/model_split", formats: [ :html ]),
           html: render_to_string(partial: "admin/rewards/budget_preview", formats: [ :html ], locals: @budget_preview) }
       end
 
@@ -117,7 +118,7 @@ module Admin
         @assignment_groups = @available_assignment_groups.select { |group| @version.institute_ids.include?(group.fetch(:id)) }
         @questions = available_questions(assignments.where(id: @version.assignment_ids))
         selected_models = @version.calendar.values + [ @version.model_version_id ]
-        versions = ::Rewards::ModelVersion.where(status: "active").joins(:model).merge(::Rewards::Model.active)
+        versions = ::Rewards::ModelVersion.available_for_allocation.where(status: "active").joins(:model).merge(::Rewards::Model.active)
         @model_versions = ::Rewards::ModelVersion.where(id: versions.select(:id))
           .or(::Rewards::ModelVersion.where(id: selected_models.compact)).includes(:model).order(:name, id: :desc)
         prepare_budget_preview
@@ -125,6 +126,7 @@ module Admin
       end
 
       def prepare_budget_preview
+        @version.apply_model_budget
         if @budget_plan
           summary = @budget_plan.summary
           @participant_count = summary.fetch("population")

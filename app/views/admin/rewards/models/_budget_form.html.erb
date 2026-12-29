@@ -24,6 +24,12 @@
                 <%= f.select :status, %w[draft active inactive].map { |value| [value.humanize, value] }, {}, class: "form-select" %>
               </div>
               <div class="col-12">
+                <%= f.label :budget_rupees, "Model budget (₹)", class: "form-label" %>
+                <%= f.number_field :budget_rupees, value: @sample_budget || @version.budget_rupees, min: 1, step: 1, class: "form-control",
+                  data: { budget_input: true, rewards_budget_target: "sampleBudget" } %>
+                <p class="form-text mb-0">Required for active models. Each campaign divides this amount equally across the days using this model.</p>
+              </div>
+              <div class="col-12">
                 <%= f.label :description, class: "form-label" %>
                 <%= f.text_area :description, rows: 2, class: "form-control" %>
               </div>
@@ -101,17 +107,13 @@
         </header>
         <div class="reward-panel-body">
           <div class="row g-2">
-            <div class="col-6">
-              <%= label_tag :sample_budget, "Sample budget (₹)", class: "form-label" %>
-              <%= number_field_tag :sample_budget, @sample_budget, min: 1, step: 1, class: "form-control",
-                data: { budget_input: true, rewards_budget_target: "sampleBudget" } %>
-            </div>
-            <div class="col-6">
+            <div class="col-12">
               <%= label_tag :sample_population, "Sample participants", class: "form-label" %>
               <%= number_field_tag :sample_population, @sample_population, min: 1, max: 1_000_000, step: 1, class: "form-control",
                 data: { budget_input: true, rewards_budget_target: "samplePopulation" } %>
             </div>
           </div>
+          <p class="form-text">Preview the full model budget using a sample participant count.</p>
           <div class="reward-model-preview-actions">
             <button type="button" class="btn reward-admin-button" data-action="rewards-budget#loadExample">Load example</button>
             <button type="submit" class="btn reward-admin-button" formnovalidate data-rewards-budget-target="manualPreview"

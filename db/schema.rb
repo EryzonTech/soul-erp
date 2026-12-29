@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_29_000000) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_29_000002) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -537,7 +537,9 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_29_000000) do
     t.integer "winning_share"
     t.integer "coin_share"
     t.bigint "coin_amount"
+    t.bigint "budget_rupees"
     t.index ["model_id"], name: "index_reward_model_versions_on_model_id"
+    t.check_constraint "budget_rupees > 0", name: "reward_model_versions_positive_budget"
   end
 
   create_table "reward_models", force: :cascade do |t|

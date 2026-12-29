@@ -24,7 +24,7 @@ module Rewards
     validates :status, inclusion: { in: %w[draft active inactive] }
     validates :description, :rules, length: { maximum: 8_000 }
     validates :daily_cap, numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: 10_000 }, allow_nil: true
-    before_validation :set_scheduled_budget, if: :daily_schedule?
+    before_validation :apply_model_budget
     validate :validate_campaign_scope
     validate :validate_triggers
     validate :validate_model_versions
@@ -57,7 +57,31 @@ module Rewards
       ((date - starts_on).to_i % 28 + 1).to_s
     end
 
+    attr_reader :budget_split
+
+    def apply_model_budget
+      @budget_split = ModelBudgetSplit.new(self)
+      if budget_split.automatic?
+        if daily_schedule?
+          self.budget_rupees = nil
+          self.daily_budgets = budget_split.amounts
+          self.budget_rupees = budget_split.total if budget_split.errors.empty? && budget_split.rows.any?
+        else
+          if budget_rupees_before_type_cast.present? && (!valid_budget_rupees? || budget_rupees != model_version.budget_rupees)
+            errors.add(:budget_rupees, "must match the selected model budget")
+          end
+          self.budget_rupees = model_version.budget_rupees
+        end
+      elsif daily_schedule?
+        self.budget_rupees = scheduled_total
+      end
+    end
+
     def scheduled_total
+      split = budget_split || ModelBudgetSplit.new(self)
+      return split.total if split.automatic? && split.errors.empty? && split.rows.any?
+      return if split.automatic?
+
       return unless starts_on && ends_on && ends_on >= starts_on
 
       cycles, remainder = ((ends_on - starts_on).to_i + 1).divmod(28)
@@ -255,8 +279,11 @@ module Rewards
       ids = (calendar.values + [ model_version_id ]).compact.uniq
       return if ids.empty?
 
-      if ModelVersion.where(id: ids, status: "active").joins(:model).merge(Model.active).count != ids.size
+      published = ModelVersion.where(id: ids, status: "active").joins(:model).merge(Model.active)
+      if published.count != ids.size
         errors.add(:model_version, "and calendar overrides must refer to published versions of active models")
+      elsif budgeted? && !campaign&.budget_plan && published.available_for_allocation.count != ids.size
+        errors.add(:model_version, "has an updated budget. Select the latest version for the campaign and scheduled days.")
       end
       if calendar.present?
         distribution = daily_schedule? ? "budgeted" : "probability"
@@ -267,11 +294,8 @@ module Rewards
       end
     end
 
-    def set_scheduled_budget
-      self.budget_rupees = scheduled_total
-    end
-
     def validate_budget_configuration
+      budget_split.errors.each { |message| errors.add(:daily_budgets, message) }
       if daily_schedule?
         if daily_budgets.any? { |key, value| !key.match?(/\A(?:[1-9]|1\d|2[0-8])\z/) || !value.is_a?(Integer) || !value.between?(1, MAX_BUDGET_RUPEES) }
           errors.add(:daily_budgets, "must be positive whole rupees for days 1 to 28")

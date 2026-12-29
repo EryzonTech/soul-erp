@@ -3,7 +3,7 @@ import { Controller } from "@hotwired/stimulus"
 export default class extends Controller {
   static targets = ["tiers", "template", "add", "share", "total", "coinShare", "coinField",
     "sampleBudget", "samplePopulation", "preview", "previewPanel", "manualPreview", "population", "selectedModel", "budgetField", "calendar",
-    "scheduleOption", "daily", "schedule", "week", "day", "scheduleTotal"]
+    "scheduleOption", "daily", "schedule", "week", "day", "scheduleTotal", "budgetHint", "split"]
   static values = { url: String, campaign: Boolean, locked: Boolean }
 
   connect() {
@@ -25,7 +25,7 @@ export default class extends Controller {
   }
 
   loadExample() {
-    this.sampleBudgetTarget.value = 1000
+    if (!this.sampleBudgetTarget.value) this.sampleBudgetTarget.value = 1000
     this.samplePopulationTarget.value = 200
     this.queuePreview()
   }
@@ -84,6 +84,12 @@ export default class extends Controller {
       this.scheduleOptionTarget.hidden = !budgeted
       this.dailyTarget.disabled = this.lockedValue || !budgeted
       const daily = budgeted && this.dailyTarget.checked
+      const amount = this.selectedModelTarget.selectedOptions[0]?.dataset.modelBudget
+      const budget = this.budgetFieldTarget.querySelector("input")
+      if (amount) budget.value = amount
+      else if (budget.readOnly) budget.value = ""
+      budget.readOnly = !!amount
+      this.budgetHintTarget.textContent = amount ? "Set by the selected model." : "This version has no saved model budget."
       this.scheduleTarget.hidden = !daily
       this.scheduleTarget.disabled = this.lockedValue || !daily
       if (daily) this.syncSchedule()
@@ -117,6 +123,9 @@ export default class extends Controller {
     const duration = (end - start) / dayMs + 1
     const dated = duration > 0
     const format = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })
+    const automatic = !!this.selectedModelTarget.selectedOptions[0]?.dataset.modelBudget ||
+      this.dayTargets.some((cell, index) => (!dated || index < duration) && cell.querySelector("select").selectedOptions[0]?.dataset.modelBudget)
+    this.automatic = automatic
     let total = 0
     let missing = 0
 
@@ -125,6 +134,8 @@ export default class extends Controller {
       cell.hidden = dated && index >= duration
       const input = cell.querySelector("input")
       const select = cell.querySelector("select")
+      if (input.readOnly && !automatic) input.value = ""
+      input.readOnly = automatic
       input.disabled = select.disabled = cell.hidden
       if (cell.hidden) return
 
@@ -133,6 +144,12 @@ export default class extends Controller {
       if (input.valueAsNumber > 0 && input.validity.valid) total += input.valueAsNumber * occurrences
       else missing += occurrences
     })
+    if (automatic) {
+      this.scheduleTotalTarget.textContent = this.splitTarget.dataset.total ||
+        "Select earning dates to split each model budget."
+      return
+    }
+    this.splitTarget.textContent = ""
     this.scheduleTotalTarget.textContent = dated ?
       `₹${total.toLocaleString("en-IN")} across ${duration} days${missing ? " · " + missing + " budgets missing" : ""}` :
       "Choose earning dates to calculate the total."
@@ -154,6 +171,11 @@ export default class extends Controller {
   queuePreview() {
     this.request?.abort()
     clearTimeout(this.timer)
+    if (this.campaignValue && this.dailyTarget.checked && this.automatic) {
+      this.scheduleTotalTarget.textContent = "Calculating model budgets…"
+      this.splitTarget.textContent = ""
+      this.dayTargets.forEach(cell => { cell.querySelector("input").value = "" })
+    }
     this.previewTarget.setAttribute("aria-busy", "true")
     this.timer = setTimeout(() => this.refresh(), 220)
   }
@@ -173,9 +195,15 @@ export default class extends Controller {
       })
       if (!response.ok) throw new Error("Preview request failed")
       if (this.campaignValue) {
-        const { population, html } = await response.json()
+        const { population, html, amounts, total, split } = await response.json()
         if (request.signal.aborted) return
 
+        if (!this.scheduleTarget.hidden && this.automatic) {
+          this.dayTargets.forEach((cell, index) => { cell.querySelector("input").value = amounts[index + 1] || "" })
+          this.splitTarget.innerHTML = split
+          this.scheduleTotalTarget.textContent = total ? `₹${BigInt(total).toLocaleString("en-IN")} total across all earning days` :
+            "Check the dates and model budgets."
+        }
         this.populationTarget.textContent = population.toLocaleString("en-IN")
         this.previewTarget.innerHTML = html
       } else {
@@ -188,6 +216,7 @@ export default class extends Controller {
     } catch (error) {
       if (error.name === "AbortError") return
 
+      if (this.campaignValue && this.automatic) this.scheduleTotalTarget.textContent = "Budget calculation unavailable. Change a value to retry."
       this.previewTarget.textContent = "The preview could not load. Change a value to try again."
       if (this.hasManualPreviewTarget) this.manualPreviewTarget.hidden = false
     } finally {
