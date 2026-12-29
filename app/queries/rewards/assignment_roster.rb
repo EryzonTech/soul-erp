@@ -4,12 +4,12 @@ module Rewards
       @campaign = campaign
     end
 
-    def members
-      eligible.distinct.pluck("participants.id", "participants.institute_id")
+    def members(on: nil)
+      eligible(on).distinct.pluck("participants.id", "participants.institute_id")
     end
 
-    def count
-      eligible.distinct.count("participants.id")
+    def count(on: nil)
+      eligible(on).distinct.count("participants.id")
     end
 
     def assignments
@@ -20,8 +20,9 @@ module Rewards
 
     private
 
-    def eligible
+    def eligible(on)
       selected = assignments.select(:id)
+      selected = selected.where("assignments.start_date < ?", on.next_day) if on
       scope = Participant.active.kept.joins(:user, :institute)
         .merge(User.active.kept.participant).merge(Institute.active)
         .where("users.institute_id = participants.institute_id")

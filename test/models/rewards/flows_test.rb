@@ -50,6 +50,43 @@ module Rewards
         .group(:currency).sum(:amount))
     end
 
+    test "daily reservations use the event date, pay once per day and repeat the model after four weeks" do
+      assignment = linked_assignment
+      assignment.update_columns(end_date: @day + 31)
+      base, special = %w[Base Special].map do |name|
+        Model.new(distribution: "budgeted").save_version!(name: name, status: "active", description: "", actor: @admin,
+          winning_share: BASIS_POINTS, coin_share: 0,
+          outcomes: [ { "category" => name, "winner_share" => BASIS_POINTS, "budget_share" => BASIS_POINTS } ])
+      end
+      budgets = (1..28).to_h { |day| [ day.to_s, day * 10 ] }
+      campaign = publish(assignment_ids: [ assignment.id ], ends_on: @day + 28, model_version_id: base.id,
+        daily_schedule: true, daily_budgets: budgets, calendar: { "1" => special.id }, budget_rupees: 1,
+        triggers: { "first_login" => { "limit" => "day" }, "assignment_start" => { "limit" => "day" } })
+      version = campaign.current_version
+      assert_equal 4070, version.budget_rupees
+      assert_equal 4070, campaign.budget_plan.summary.fetch("allocated_rupees")
+      assert_equal 29, campaign.budget_plan.entries.count
+      assert_equal base.id, version.selected_model_id(@day + 7)
+      assert_equal special.id, version.selected_model_id(@day + 28)
+
+      CaptureEvent.login(@user)
+      CaptureEvent.assignment_start(@student, assignment, @day)
+      travel_to ZONE.local(@day.year, @day.month, @day.day, 12) + 1.day do
+        CaptureEvent.login(@user)
+        RewardEventJob.perform_now(@student.id)
+      end
+      travel_to ZONE.local(@day.year, @day.month, @day.day, 12) + 28.days do
+        CaptureEvent.login(@user)
+        RewardEventJob.perform_now(@student.id)
+      end
+      cards = Card.where(campaign: campaign).order(:id)
+      assert_equal [ special.id, special.id, base.id, special.id ], cards.pluck(:model_version_id)
+      assert_equal [ 1000, 0, 2000, 1000 ], cards.pluck(:amount)
+      assert_equal [ 1, 2, 29 ], campaign.budget_plan.entries.where.not(first_card_id: nil).order(:earning_day).pluck(:earning_day)
+      cards.each { |card| 2.times { RevealCard.call(card) } }
+      assert_equal 4000, cards.first.wallet.available_cash
+    end
+
     test "pending event uses the pinned version effective at capture and pause leaves earned cards revealable" do
       campaign = publish(triggers: { "first_login" => { "limit" => "day" } })
       original = campaign.current_version

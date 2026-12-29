@@ -2,7 +2,8 @@ import { Controller } from "@hotwired/stimulus"
 
 export default class extends Controller {
   static targets = ["tiers", "template", "add", "share", "total", "coinShare", "coinField",
-    "sampleBudget", "samplePopulation", "preview", "previewPanel", "manualPreview", "population", "selectedModel", "budgetField", "calendar"]
+    "sampleBudget", "samplePopulation", "preview", "previewPanel", "manualPreview", "population", "selectedModel", "budgetField", "calendar",
+    "scheduleOption", "daily", "schedule", "week", "day", "scheduleTotal"]
   static values = { url: String, campaign: Boolean, locked: Boolean }
 
   connect() {
@@ -80,8 +81,14 @@ export default class extends Controller {
   syncFields() {
     if (this.campaignValue) {
       const budgeted = this.selectedModelTarget.selectedOptions[0]?.dataset.budgeted === "true"
-      this.budgetFieldTarget.hidden = !budgeted
-      this.budgetFieldTarget.querySelector("input").disabled = this.lockedValue || !budgeted
+      this.scheduleOptionTarget.hidden = !budgeted
+      this.dailyTarget.disabled = this.lockedValue || !budgeted
+      const daily = budgeted && this.dailyTarget.checked
+      this.scheduleTarget.hidden = !daily
+      this.scheduleTarget.disabled = this.lockedValue || !daily
+      if (daily) this.syncSchedule()
+      this.budgetFieldTarget.hidden = !budgeted || daily
+      this.budgetFieldTarget.querySelector("input").disabled = this.lockedValue || !budgeted || daily
       this.previewPanelTarget.hidden = !budgeted
       this.calendarTarget.hidden = budgeted
       this.calendarTarget.disabled = budgeted
@@ -101,6 +108,47 @@ export default class extends Controller {
     const basisPoints = this.shareTargets.reduce((sum, input) => sum + Math.round((input.valueAsNumber || 0) * 100), 0)
     this.totalTarget.textContent = `${basisPoints / 100}% of budget assigned`
     this.totalTarget.dataset.complete = basisPoints === 10000
+  }
+
+  syncSchedule() {
+    const start = this.element.querySelector("[name='reward_campaign[starts_on]'][type=date]").valueAsNumber
+    const end = this.element.querySelector("[name='reward_campaign[ends_on]'][type=date]").valueAsNumber
+    const dayMs = 86400000
+    const duration = (end - start) / dayMs + 1
+    const dated = duration > 0
+    const format = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })
+    let total = 0
+    let missing = 0
+
+    this.weekTargets.forEach((week, index) => { week.hidden = dated && index * 7 >= duration })
+    this.dayTargets.forEach((cell, index) => {
+      cell.hidden = dated && index >= duration
+      const input = cell.querySelector("input")
+      const select = cell.querySelector("select")
+      input.disabled = select.disabled = cell.hidden
+      if (cell.hidden) return
+
+      cell.querySelector("strong").textContent = Number.isFinite(start) ? format.format(start + index * dayMs) : `Day ${index + 1}`
+      const occurrences = dated ? Math.ceil((duration - index) / 28) : 1
+      if (input.valueAsNumber > 0 && input.validity.valid) total += input.valueAsNumber * occurrences
+      else missing += occurrences
+    })
+    this.scheduleTotalTarget.textContent = dated ?
+      `₹${total.toLocaleString("en-IN")} across ${duration} days${missing ? " · " + missing + " budgets missing" : ""}` :
+      "Choose earning dates to calculate the total."
+  }
+
+  copyWeek({ currentTarget }) {
+    const week = currentTarget.dataset.week
+    const cells = this.dayTargets
+    cells.forEach((cell, index) => {
+      if (cell.hidden || index < 7 || (week !== "all" && Math.floor(index / 7) !== Number(week))) return
+
+      const source = cells[week === "all" ? index % 7 : index - 7]
+      for (const field of ["select", "input"]) cell.querySelector(field).value = source.querySelector(field).value
+    })
+    this.syncSchedule()
+    this.queuePreview()
   }
 
   queuePreview() {

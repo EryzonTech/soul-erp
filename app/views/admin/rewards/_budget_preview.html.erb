@@ -4,7 +4,28 @@
     <% messages.each do |message| %><li><%= message %></li><% end %>
   </ul>
 <% end %>
-<% if summary %>
+<% if summary&.key?("days") %>
+  <div data-budget-allocated="<%= summary.fetch("allocated_rupees") %>">
+    <p class="mb-2"><strong><%= reward_rupees(summary.fetch("allocated_rupees")) %></strong> across <%= pluralize(summary.fetch("days").size, "earning day") %></p>
+    <div class="reward-table-wrap reward-daily-preview" role="region" aria-label="Daily allocations" tabindex="0">
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th>Date</th><th>Model</th><th>Roster</th><th>Cash winners</th><th>Coin winners</th><th>Budget</th></tr></thead>
+        <tbody>
+          <% summary.fetch("days").each do |row| %>
+            <tr>
+              <th scope="row"><%= Date.iso8601(row.fetch("date")).strftime("%a %d %b") %></th>
+              <td><%= row.fetch("model") %> · v<%= row.fetch("model_version_id") %></td>
+              <td><%= row.fetch("population") %></td>
+              <td><%= row.fetch("cash_winners") %></td>
+              <td><%= row.fetch("coin_recipients") %></td>
+              <td><%= reward_rupees(row.fetch("allocated_rupees")) %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+<% elsif summary %>
   <% population = summary.fetch("population") %>
   <% breakdown = { "Cash" => summary.fetch("cash_winners"), "Coins" => summary.fetch("coin_recipients"), "Better Luck" => summary.fetch("better_luck") } %>
   <div class="reward-budget-preview" data-budget-allocated="<%= summary.fetch("allocated_rupees") if messages.empty? %>">

@@ -13,8 +13,8 @@ module Rewards
     ASSIGNMENT_TRIGGERS = %w[assignment_start assignment_submit selected_question].freeze
     TRIGGER_ACTIVITIES = { "first_login" => "login", "timed_login" => "login", "selected_question" => "assignment_submit" }.freeze
     LIMITS = { "day" => "Once per day", "assignment" => "Once per assignment", "campaign" => "Once per campaign" }.freeze
-    CONFIG_ATTRIBUTES = %w[name status description rules institute_ids assignment_ids model_version_id starts_on ends_on reveal_by daily_cap triggers calendar budget_rupees].freeze
-    FROZEN_BUDGET_ATTRIBUTES = %w[institute_ids assignment_ids model_version_id starts_on ends_on budget_rupees].freeze
+    CONFIG_ATTRIBUTES = %w[name status description rules institute_ids assignment_ids model_version_id starts_on ends_on reveal_by daily_cap triggers calendar budget_rupees daily_schedule daily_budgets].freeze
+    FROZEN_BUDGET_ATTRIBUTES = %w[institute_ids assignment_ids model_version_id starts_on ends_on budget_rupees daily_schedule daily_budgets calendar].freeze
     MAX_BUDGET_RUPEES = 9_223_372_036_854_775_807
 
     belongs_to :campaign, class_name: "Rewards::Campaign", inverse_of: :versions
@@ -24,6 +24,7 @@ module Rewards
     validates :status, inclusion: { in: %w[draft active inactive] }
     validates :description, :rules, length: { maximum: 8_000 }
     validates :daily_cap, numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: 10_000 }, allow_nil: true
+    before_validation :set_scheduled_budget, if: :daily_schedule?
     validate :validate_campaign_scope
     validate :validate_triggers
     validate :validate_model_versions
@@ -48,9 +49,37 @@ module Rewards
       status == "active" && starts_on <= date && ends_on >= date
     end
 
+    def earning_day(date)
+      daily_schedule? ? (date - starts_on).to_i + 1 : 0
+    end
+
+    def schedule_key(date)
+      ((date - starts_on).to_i % 28 + 1).to_s
+    end
+
+    def scheduled_total
+      return unless starts_on && ends_on && ends_on >= starts_on
+
+      cycles, remainder = ((ends_on - starts_on).to_i + 1).divmod(28)
+      (1..28).sum do |day|
+        occurrences = cycles + (day <= remainder ? 1 : 0)
+        next 0 if occurrences.zero?
+
+        amount = daily_budgets[day.to_s]
+        return unless amount.is_a?(Integer) && amount.positive?
+
+        amount * occurrences
+      end
+    end
+
+    def selected_model_id(date)
+      key = daily_schedule? ? schedule_key(date) : ((date - starts_on).to_i + 1).to_s
+      calendar.fetch(key, model_version_id)
+    end
+
     def selected_model_version(date)
-      override = calendar[(date - starts_on).to_i.succ.to_s]
-      override ? ModelVersion.find(override) : model_version
+      selected = selected_model_id(date)
+      selected == model_version_id ? model_version : ModelVersion.find(selected)
     end
 
     def live_assignments
@@ -65,8 +94,8 @@ module Rewards
       budget_rupees_before_type_cast.to_s.match?(/\A\d{1,19}\z/) && budget_rupees.between?(1, MAX_BUDGET_RUPEES)
     end
 
-    def budget_roster_includes?(participant)
-      !budgeted? || campaign.budget_plan&.entries&.exists?(participant_id: participant.id, institute_id: participant.institute_id)
+    def budget_roster_includes?(participant, date)
+      !budgeted? || campaign.budget_plan&.entries&.exists?(earning_day: earning_day(date), participant_id: participant.id, institute_id: participant.institute_id)
     end
 
     def potential_overlaps(today = ZONE.today)
@@ -94,7 +123,7 @@ module Rewards
     end
 
     def applicable_triggers_for(participant, date:)
-      return {} unless budget_roster_includes?(participant)
+      return {} unless budget_roster_includes?(participant, date)
 
       assignments = current_linked_assignments(date)
       return {} unless assignments
@@ -220,25 +249,46 @@ module Rewards
       if calendar.keys.any? { |day| !day.match?(/\A(?:[1-9]|1\d|2[0-8])\z/) }
         errors.add(:calendar, "supports only days 1 through 28")
       end
+      if daily_schedule? && !budgeted?
+        errors.add(:model_version, "must be a budgeted model for a daily schedule")
+      end
       ids = (calendar.values + [ model_version_id ]).compact.uniq
       return if ids.empty?
 
       if ModelVersion.where(id: ids, status: "active").joins(:model).merge(Model.active).count != ids.size
         errors.add(:model_version, "and calendar overrides must refer to published versions of active models")
       end
-      if calendar.present? && (budgeted? || ModelVersion.where(id: calendar.values).joins(:model).merge(Model.budgeted).exists?)
-        errors.add(:calendar, "is only available for probability models")
+      if calendar.present?
+        distribution = daily_schedule? ? "budgeted" : "probability"
+        if (budgeted? && !daily_schedule?) || ModelVersion.where(id: calendar.values).joins(:model)
+            .where.not(reward_models: { distribution: distribution }).exists?
+          errors.add(:calendar, "must use only #{distribution} models")
+        end
       end
     end
 
+    def set_scheduled_budget
+      self.budget_rupees = scheduled_total
+    end
+
     def validate_budget_configuration
+      if daily_schedule?
+        if daily_budgets.any? { |key, value| !key.match?(/\A(?:[1-9]|1\d|2[0-8])\z/) || !value.is_a?(Integer) || !value.between?(1, MAX_BUDGET_RUPEES) }
+          errors.add(:daily_budgets, "must be positive whole rupees for days 1 to 28")
+        end
+        if status == "active" && budget_rupees.nil?
+          errors.add(:daily_budgets, "must cover every earning day")
+        end
+      elsif daily_budgets.present?
+        errors.add(:daily_budgets, "require a daily schedule")
+      end
       raw_budget = budget_rupees_before_type_cast
       if raw_budget.present? && !valid_budget_rupees?
         errors.add(:budget_rupees, "must be a positive whole-rupee amount")
       end
       return unless status == "active" && budgeted?
 
-      errors.add(:budget_rupees, "is required") if raw_budget.blank?
+      errors.add(:budget_rupees, "is required") if raw_budget.blank? && !daily_schedule?
       errors.add(:assignment_ids, "must include an assignment") if assignment_ids.empty?
       if assignment_ids.any? && ends_on && AssignmentRoster.new(self).assignments.count != assignment_ids.size
         errors.add(:assignment_ids, "must be active and available during the earning window")

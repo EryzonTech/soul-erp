@@ -1,0 +1,76 @@
+module Rewards
+  class DailyBudgetDistribution
+    attr_reader :summary, :errors
+
+    def initialize(version, roster:, reserve: false)
+      @version = version
+      @roster = roster
+      @reserve = reserve
+      @days = []
+      @errors = {}
+      calculate
+    end
+
+    def valid?
+      errors.empty?
+    end
+
+    def each_batch
+      raise ArgumentError, "Daily reservations require a valid roster" unless @reserve && valid?
+
+      @days.each do |day, distribution, members|
+        distribution.outcomes_for(members).each_slice(1_000) do |batch|
+          batch.each { |entry| entry[:earning_day] = day }
+          yield batch
+        end
+      end
+    end
+
+    private
+
+    def calculate
+      first = @version.starts_on
+      last = @version.ends_on
+      unless first && last && last >= first
+        @errors[:ends_on] = "Choose a valid earning window to preview the daily schedule."
+        return
+      end
+      unless @version.scheduled_total&.between?(1, CampaignVersion::MAX_BUDGET_RUPEES)
+        @errors[:daily_budgets] = "Enter a positive whole-rupee budget for every earning day."
+        return
+      end
+
+      models = ModelVersion.includes(:model).where(id: @version.calendar.values + [ @version.model_version_id ]).index_by(&:id)
+      unless models.values.all?(&:budgeted?) && (@version.calendar.values - models.keys).empty?
+        @errors[:calendar] = "Choose a budgeted reward model for each day."
+        return
+      end
+
+      # All linked assignments run through the campaign end. Membership can grow at each start date.
+      starts = @roster.assignments.pluck(:start_date).map(&:to_date).uniq
+      days = []
+      population = nil
+      members = nil
+      (first..last).each do |date|
+        day = @version.earning_day(date)
+        model = models.fetch(@version.selected_model_id(date))
+        if date == first || starts.include?(date)
+          members = @roster.members(on: date) if @reserve
+          population = @reserve ? members.size : @roster.count(on: date)
+        end
+
+        budget = @version.daily_budgets.fetch(@version.schedule_key(date))
+        distribution = BudgetDistribution.new(model, budget_rupees: budget, population: population)
+        unless distribution.valid?
+          distribution.errors.each { |key, message| @errors[key] = "#{date} (#{model.name}): #{message}" }
+          return
+        end
+
+        @days << [ day, distribution, members ] if @reserve
+        days << distribution.summary.slice("population", "cash_winners", "coin_recipients", "better_luck", "allocated_rupees")
+          .merge("date" => date.iso8601, "model" => model.name, "model_version_id" => model.id)
+      end
+      @summary = { "population" => population, "allocated_rupees" => days.sum { |row| row.fetch("allocated_rupees") }, "days" => days }
+    end
+  end
+end

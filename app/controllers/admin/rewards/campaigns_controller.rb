@@ -34,7 +34,7 @@ module Admin
         source = ::Rewards::Campaign.find(params[:id]).current_version
         @campaign = ::Rewards::Campaign.new
         @version = ::Rewards::CampaignVersion.new(source.attributes.slice(*::Rewards::CampaignVersion::CONFIG_ATTRIBUTES))
-        @version.assign_attributes(name: "Copy of #{source.name}".truncate(120), status: "draft", budget_rupees: nil)
+        @version.assign_attributes(name: "Copy of #{source.name}".truncate(120), status: "draft", budget_rupees: nil, daily_budgets: {})
         # A copied schedule may need adjustment if its linked records have changed.
         @campaign.save_version!(@version.attributes.slice(*::Rewards::CampaignVersion::CONFIG_ATTRIBUTES), actor: current_user)
         redirect_to edit_admin_rewards_campaign_path(@campaign), notice: "Draft campaign copied.", status: :see_other
@@ -134,18 +134,21 @@ module Admin
 
         @participant_count = @version.assignment_ids.empty? ? 0 : ::Rewards::AssignmentRoster.new(@version).count
         @budget_preview = { summary: nil, messages: [], empty_message: "Choose assignments and enter a total cash budget to see the distribution." }
-        return unless @version.budgeted? && @version.budget_rupees_before_type_cast.present?
+        return unless @version.budgeted? && (@version.daily_schedule? || @version.budget_rupees_before_type_cast.present?)
 
-        budget = @version.budget_rupees if @version.valid_budget_rupees?
-        distribution = ::Rewards::BudgetDistribution.new(@version.model_version, budget_rupees: budget,
-          population: @participant_count)
+        distribution = if @version.daily_schedule?
+          ::Rewards::DailyBudgetDistribution.new(@version, roster: ::Rewards::AssignmentRoster.new(@version))
+        else
+          budget = @version.budget_rupees if @version.valid_budget_rupees?
+          ::Rewards::BudgetDistribution.new(@version.model_version, budget_rupees: budget, population: @participant_count)
+        end
         @budget_preview = { summary: distribution.summary, messages: distribution.errors.values }
       end
 
       def campaign_attributes
         trigger_fields = ::Rewards::CampaignVersion::TRIGGERS.keys.index_with { [ :enabled, :limit, :time, question_ids: [] ] }
         form = params.require(:reward_campaign).permit(:name, :status, :description, :rules, :starts_on, :ends_on, :reveal_by,
-          :model_version_id, :daily_cap, :budget_rupees, institute_ids: [], assignment_ids: [], calendar: {},
+          :model_version_id, :daily_cap, :budget_rupees, :daily_schedule, institute_ids: [], assignment_ids: [], calendar: {}, daily_budgets: {},
           triggers: trigger_fields)
         requested_status = params[:confirm_overlap].present? ? "active" : params[:campaign_status]
         form[:status] = requested_status if %w[draft active inactive].include?(requested_status)
@@ -155,7 +158,10 @@ module Admin
           [ kind, attributes.slice("limit", "time").merge("question_ids" => ids(attributes["question_ids"])) ]
         end.to_h
         calendar = (form.delete(:calendar)&.to_h || {}).reject { |_, value| value.blank? }.transform_values(&:to_i)
-        form.merge(name: form[:name].to_s.strip, description: form[:description].to_s, rules: form[:rules].to_s,
+        budgets = (form.delete(:daily_budgets)&.to_h || {}).reject { |_, value| value.blank? }.transform_values do |value|
+          value.to_s.match?(/\A\d{1,19}\z/) ? value.to_i : value.to_s
+        end
+        form.merge(daily_budgets: budgets, name: form[:name].to_s.strip, description: form[:description].to_s, rules: form[:rules].to_s,
           institute_ids: ids(form[:institute_ids]), assignment_ids: ids(form[:assignment_ids]), triggers: triggers, calendar: calendar)
       end
 

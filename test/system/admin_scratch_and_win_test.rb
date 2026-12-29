@@ -67,6 +67,30 @@ class AdminScratchAndWinTest < ApplicationSystemTestCase
     assert_no_field "Day 1", exact: true
   end
 
+  test "daily editor copies a week and keeps later changes independent" do
+    Rewards::TemplateModels.install!(actor: users(:master_admin))
+    base, special = %w[A G].map { |code| Rewards::Model.budgeted.find_by!(template_code: code).current_version }
+    visit new_admin_rewards_campaign_path
+    fill_in "Campaign name", with: "Four weeks"
+    fill_in "First day to earn", with: Rewards::ZONE.today
+    fill_in "Last day to earn", with: Rewards::ZONE.today + 27
+    select "A · version #{base.id}", from: "Reward model"
+    check "Set a model and budget for each day"
+    select "G · version #{special.id}", from: "schedule-model-1"
+    (1..7).each { |day| fill_in "reward_campaign_daily_budgets_#{day}", with: day * 100 }
+    click_button "Copy week 1 to all weeks"
+    assert_field "schedule-model-8", with: special.id.to_s
+    assert_field "reward_campaign_daily_budgets_28", with: "700"
+    select "Default", from: "schedule-model-8"
+    fill_in "reward_campaign_daily_budgets_8", with: "200"
+    assert_text "₹11,300 across 28 days"
+    click_button "Save draft"
+    assert_current_path admin_rewards_root_path
+    version = Rewards::Campaign.find_by!(name: "Four weeks").current_version
+    assert_equal 11300, version.budget_rupees
+    assert_equal [ special.id, base.id, special.id ], [ 0, 7, 14 ].map { |offset| version.selected_model_id(version.starts_on + offset) }
+  end
+
   test "existing probability model editor still totals probabilities as values change" do
     version = Rewards::Model.new.save_version!(name: "Existing probability model", status: "active", description: "",
       actor: users(:master_admin), outcomes: [ { "kind" => "better_luck", "weight" => 10_000, "minimum" => 0, "maximum" => 0 } ])

@@ -8,7 +8,11 @@ module Rewards
 
     def self.reserve!(version, distribution, roster)
       plan = create!(campaign_id: version.campaign_id, campaign_version: version, summary: distribution.summary)
-      distribution.outcomes_for(roster).each_slice(1_000) { |rows| plan.entries.insert_all!(rows) }
+      if version.daily_schedule?
+        distribution.each_batch { |rows| plan.entries.insert_all!(rows) }
+      else
+        distribution.outcomes_for(roster).each_slice(1_000) { |rows| plan.entries.insert_all!(rows) }
+      end
       plan
     end
   end

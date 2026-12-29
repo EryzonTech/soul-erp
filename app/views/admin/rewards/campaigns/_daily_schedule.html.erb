@@ -1,0 +1,43 @@
+<fieldset class="reward-panel reward-panel-body reward-schedule" data-rewards-budget-target="schedule"
+  <%= "hidden" unless @version.daily_schedule? %> <%= "disabled" if locked || !@version.daily_schedule? %>>
+  <legend class="float-none w-auto h5 fw-semibold">Daily reward schedule</legend>
+  <p class="small text-muted mb-2">Week 1 starts on the first earning day. Default uses the reward model above.
+    After day 28, the same four weeks repeat, including budgets. Only the first card each day can win.</p>
+  <p class="small mb-2">Use a daily earning trigger so participants can earn a card each day.</p>
+  <%= reward_field_errors(@field_errors, :daily_budgets, :calendar, :budget_rupees) %>
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <strong data-rewards-budget-target="scheduleTotal" aria-live="polite"></strong>
+    <% unless locked %>
+      <button type="button" class="btn reward-admin-button" data-action="rewards-budget#copyWeek"
+        data-week="all">Copy week 1 to all weeks</button>
+    <% end %>
+  </div>
+  <% 4.times do |week| %>
+    <section class="reward-schedule-week" data-rewards-budget-target="week">
+      <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+        <h3 class="h6 fw-semibold mb-0">Week <%= week + 1 %></h3>
+        <% if week.positive? && !locked %>
+          <button type="button" class="btn btn-sm reward-admin-button" data-week="<%= week %>"
+            data-action="rewards-budget#copyWeek">Copy week <%= week %></button>
+        <% end %>
+      </div>
+      <div class="reward-schedule-grid">
+        <% 7.times do |offset| %>
+          <% day = (week * 7 + offset + 1).to_s %>
+          <div class="reward-schedule-day" data-rewards-budget-target="day">
+            <strong id="schedule-date-<%= day %>" class="small">Day <%= day %></strong>
+            <%= select_tag "reward_campaign[calendar][#{day}]", options_for_select(cash_options, @version.calendar[day]),
+              include_blank: "Default", id: "schedule-model-#{day}", class: "form-select form-select-sm",
+              aria: { label: "Day #{day} model", describedby: "schedule-date-#{day}" }, data: { budget_input: true } %>
+            <div class="input-group input-group-sm">
+              <span class="input-group-text">₹</span>
+              <%= number_field_tag "reward_campaign[daily_budgets][#{day}]", @version.daily_budgets[day],
+                min: 1, step: 1, class: "form-control", placeholder: "Budget",
+                aria: { label: "Day #{day} budget", describedby: "schedule-date-#{day}" }, data: { budget_input: true } %>
+            </div>
+          </div>
+        <% end %>
+      </div>
+    </section>
+  <% end %>
+</fieldset>

@@ -20,7 +20,12 @@
       <% %i[institute_ids assignment_ids].each do |field| %>
         <% @version.public_send(field).each do |id| %><%= hidden_field_tag "reward_campaign[#{field}][]", id, id: nil %><% end %>
       <% end %>
-      <% %i[starts_on ends_on model_version_id budget_rupees].each do |field| %>
+      <% %i[calendar daily_budgets].each do |field| %>
+        <% @version.public_send(field).each do |day, value| %>
+          <%= hidden_field_tag "reward_campaign[#{field}][#{day}]", value, id: nil %>
+        <% end %>
+      <% end %>
+      <% %i[starts_on ends_on model_version_id budget_rupees daily_schedule].each do |field| %>
         <%= hidden_field_tag "reward_campaign[#{field}]", @version.public_send(field), id: nil %>
       <% end %>
     <% end %>
@@ -133,7 +138,7 @@
           <span class="reward-admin-icon" aria-hidden="true"><i class="bi bi-wallet2"></i></span>
         </header>
         <div class="reward-panel-body">
-          <% if locked %><p class="small text-muted">The model, budget, earning dates, and assignment roster were fixed at first activation.</p><% end %>
+          <% if locked %><p class="small text-muted">The model, schedule, budget, earning dates, and assignment roster were fixed at first activation.</p><% end %>
           <div class="row g-3">
             <div class="col-sm-6">
               <%= f.label :model_version_id, "Reward model", class: "form-label" %>
@@ -144,14 +149,19 @@
                 <p class="form-text mb-0"><%= link_to "Create or activate a reward model", admin_rewards_models_path %> before activating the campaign.</p>
               <% end %>
             </div>
-            <div class="col-sm-6" data-rewards-budget-target="budgetField" <%= "hidden" unless budgeted %>>
+            <div class="col-sm-6" data-rewards-budget-target="budgetField" <%= "hidden" if !budgeted || @version.daily_schedule? %>>
               <%= f.label :budget_rupees, "Total cash budget (₹)", class: "form-label" %>
               <%= f.number_field :budget_rupees, value: @version.budget_rupees_before_type_cast, min: 1, step: 1,
-                disabled: locked || !budgeted, class: "form-control", data: { budget_input: true } %>
+                disabled: locked || !budgeted || @version.daily_schedule?, class: "form-control", data: { budget_input: true } %>
               <%= reward_field_errors(@field_errors, :budget_rupees) %>
             </div>
           </div>
           <%= reward_field_errors(@field_errors, :model_version) %>
+          <div class="form-check mt-3" data-rewards-budget-target="scheduleOption" <%= "hidden" unless budgeted %>>
+            <%= f.check_box :daily_schedule, include_hidden: false, disabled: locked || !budgeted, class: "form-check-input",
+              data: { budget_input: true, rewards_budget_target: "daily" } %>
+            <%= f.label :daily_schedule, "Set a model and budget for each day", class: "form-check-label fw-semibold" %>
+          </div>
           <div class="reward-campaign-budget-preview" data-rewards-budget-target="previewPanel" <%= "hidden" unless budgeted %>>
             <h3 class="h6 mt-3"><%= locked ? "Reserved distribution" : "Distribution preview" %></h3>
             <div data-rewards-budget-target="preview" aria-live="polite">
@@ -161,6 +171,8 @@
         </div>
       </section>
     </div>
+
+    <%= render "daily_schedule", locked: locked, cash_options: cash_options %>
 
     <details class="reward-panel reward-panel-body reward-calendar" <%= "open" if @field_errors && %i[reveal_by daily_cap calendar description rules].any? { |field| @field_errors[field].present? } %>>
       <summary>Advanced settings</summary>
@@ -192,7 +204,7 @@
         <legend class="h6 fw-semibold">Reward calendar</legend>
         <p class="form-text mt-0">Day 1 is the first day participants can earn cards. Days without an override use the selected model.</p>
         <div class="d-grid gap-2" data-rewards-options-target="calendarRows">
-          <% @version.calendar.sort_by { |day, _| day.to_i }.each do |day, model_id| %>
+          <% (budgeted ? {} : @version.calendar).sort_by { |day, _| day.to_i }.each do |day, model_id| %>
             <%= render "calendar_override", day: day, model_id: model_id, model_options: calendar_options %>
           <% end %>
         </div>

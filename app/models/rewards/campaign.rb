@@ -43,12 +43,14 @@ module Rewards
         fields = CampaignVersion::FROZEN_BUDGET_ATTRIBUTES
         original = budget_plan.campaign_version
         changed = fields.any? do |field|
+          next false if field == "budget_rupees" && original.daily_schedule? # Derived from the locked daily amounts.
+
           previous, current = [ original[field], version[field] ]
           previous.is_a?(Array) ? previous.sort != current.sort : previous != current
         end
         return unless changed
 
-        version.errors.add(:base, "The roster, earning dates, budget, and reward model are locked after activation. Duplicate this campaign to create a new allocation.")
+        version.errors.add(:base, "The roster, earning dates, budget, schedule, and reward model are locked after activation. Duplicate this campaign to create a new allocation.")
       elsif persisted? && version.budgeted? && versions.exists?(status: "active")
         version.errors.add(:model_version, "cannot switch an existing active campaign to a cash budget. Duplicate it to create a new allocation.")
       else
@@ -58,14 +60,19 @@ module Rewards
     end
 
     def reserve_budget!(version)
-      roster = AssignmentRoster.new(version).members
-      distribution = BudgetDistribution.new(version.model_version, budget_rupees: version.budget_rupees, population: roster.size)
+      roster = AssignmentRoster.new(version)
+      if version.daily_schedule?
+        distribution = DailyBudgetDistribution.new(version, roster: roster, reserve: true)
+      else
+        members = roster.members
+        distribution = BudgetDistribution.new(version.model_version, budget_rupees: version.budget_rupees, population: members.size)
+      end
       unless distribution.valid?
         distribution.errors.each { |attribute, message| version.errors.add(attribute, message) }
         raise ActiveRecord::RecordInvalid, version
       end
 
-      plan = BudgetPlan.reserve!(version, distribution, roster)
+      plan = BudgetPlan.reserve!(version, distribution, members)
       association(:budget_plan).target = plan
     end
   end

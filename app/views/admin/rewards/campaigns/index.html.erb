@@ -26,6 +26,7 @@
                       <% else %>
                         <span>Dates pending</span>
                       <% end %>
+                      <% if version.daily_schedule? %><span>Daily schedule</span><% end %>
                       <% if version.budgeted? && version.budget_rupees %>
                         <span><%= reward_rupees(version.budget_rupees) %> budget</span>
                       <% end %>

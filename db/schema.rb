@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_12_000000) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_29_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -406,7 +406,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_12_000000) do
     t.string "category"
     t.bigint "amount", null: false
     t.bigint "first_card_id"
-    t.index ["budget_plan_id", "participant_id"], name: "idx_on_budget_plan_id_participant_id_4369f2dc08", unique: true
+    t.integer "earning_day", default: 0, null: false
+    t.index ["budget_plan_id", "participant_id", "earning_day"], name: "reward_budget_entries_by_day", unique: true
     t.index ["first_card_id"], name: "index_reward_budget_entries_on_first_card_id", unique: true
     t.check_constraint "outcome_type::text = 'better_luck'::text AND amount = 0 OR (outcome_type::text = ANY (ARRAY['money'::character varying, 'coins'::character varying]::text[])) AND amount > 0", name: "reward_budget_entries_valid_outcome"
   end
@@ -436,6 +437,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_12_000000) do
     t.jsonb "calendar", default: {}, null: false
     t.datetime "created_at", null: false
     t.bigint "budget_rupees"
+    t.boolean "daily_schedule", default: false, null: false
+    t.jsonb "daily_budgets", default: {}, null: false
     t.index ["campaign_id", "created_at", "id"], name: "reward_campaign_versions_by_time"
     t.index ["institute_ids"], name: "index_reward_campaign_versions_on_institute_ids", using: :gin
     t.index ["model_version_id"], name: "index_reward_campaign_versions_on_model_version_id"

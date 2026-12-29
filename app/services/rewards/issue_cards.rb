@@ -64,8 +64,12 @@ module Rewards
         next if rules.empty?
 
         model = version.selected_model_version(event.occurred_on)
-        entry = campaign.budget_plan&.entries&.find_by(participant_id: participant.id, institute_id: event.institute_id) if model.budgeted?
-        next if model.budgeted? && !entry
+        entry = nil
+        if model.budgeted?
+          entry = campaign.budget_plan&.entries&.find_by(participant_id: participant.id,
+            institute_id: event.institute_id, earning_day: version.earning_day(event.occurred_on))
+          next unless entry
+        end
 
         Match.create_or_find_by!(event: event, campaign_version: version) do |match|
           match.institute_id = event.institute_id

@@ -218,6 +218,49 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
     assert_nil duplicate.budget_plan
   end
 
+  test "daily campaign preview, validation, activation and frozen edits use the same schedule" do
+    assignment, = make_assignment
+    sign_in @admin
+    model = Rewards::Model.new(distribution: "budgeted").save_version!(name: "Daily cash", status: "active",
+      actor: @admin, description: "", winning_share: 10_000, coin_share: 0,
+      outcomes: [ { "category" => "Prize", "winner_share" => 10_000, "budget_share" => 10_000 } ])
+    form = { name: "Daily rewards", status: "draft", institute_ids: [ @institute.id ], assignment_ids: [ assignment.id ],
+      starts_on: @day, ends_on: @day + 1, model_version_id: model.id, daily_schedule: "1",
+      calendar: { "1" => model.id }, daily_budgets: { "1" => "125", "2" => "250" },
+      triggers: { first_login: { enabled: "1", limit: "day" } } }
+    post preview_admin_rewards_campaigns_path, params: { reward_campaign: form }
+    assert_response :success
+    assert_includes response.parsed_body.fetch("html"), "₹375"
+    assert_no_difference "Rewards::BudgetPlan.count" do
+      [ "", "0", "12.5" ].each do |value|
+        post admin_rewards_campaigns_path, params: { campaign_status: "active",
+          reward_campaign: form.merge(daily_budgets: { "1" => "125", "2" => value }) }
+        assert_response :unprocessable_entity
+      end
+    end
+    post admin_rewards_campaigns_path, params: { campaign_status: "active", reward_campaign: form }
+    assert_redirected_to admin_rewards_root_path
+    campaign = Rewards::Campaign.find_by!(name: "Daily rewards")
+    version = campaign.current_version
+    assert_equal 375, version.budget_rupees
+    assert_equal [ 12500, 25000 ], campaign.budget_plan.entries.order(:earning_day).pluck(:amount)
+    get edit_admin_rewards_campaign_path(campaign)
+    assert_select "fieldset.reward-schedule[disabled]"
+    assert_select "input[type=hidden][name='reward_campaign[daily_budgets][2]'][value='250']"
+    [ { daily_budgets: { "1" => "250", "2" => "125" } }, { calendar: {} } ].each do |change|
+      patch admin_rewards_campaign_path(campaign), params: { expected_version_id: version.id, campaign_status: "active",
+        reward_campaign: form.merge(change) }
+      assert_response :unprocessable_entity
+    end
+    assert_no_difference "Rewards::BudgetEntry.count" do
+      %w[inactive active].each do |status|
+        patch admin_rewards_campaign_path(campaign), params: { expected_version_id: campaign.current_version.id,
+          campaign_status: status, reward_campaign: form }
+        assert_redirected_to admin_rewards_root_path
+      end
+    end
+  end
+
   test "explicit login earns a hidden outcome and reveal credits it once" do
     travel_to Time.utc(2026, 12, 2, 5) do
       @day = Rewards::ZONE.today
