@@ -1,0 +1,17 @@
+.instruction-editor .ql-toolbar.ql-snow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  background: #f8fafc;
+  border-radius: .65rem .65rem 0 0;
+}
+.instruction-editor .ql-toolbar.ql-snow .ql-formats { margin: 0; }
+.instruction-editor .ql-toolbar.ql-snow button { width: 32px; height: 32px; border-radius: .3rem; }
+.instruction-editor .ql-toolbar.ql-snow button:is(:hover, :focus-visible, .ql-active) { background: #e0edff; }
+.instruction-editor .ql-container.ql-snow { border-radius: 0 0 .65rem .65rem; font: inherit; }
+.instruction-editor .ql-editor { min-height: 9rem; max-height: 60vh; overflow-wrap: anywhere; }
+.instruction-editor .ql-editor img { max-width: 100%; max-height: 24rem; }
+.instruction-editor .ql-editor.ql-blank::before { color: #667085; font-style: normal; }
+.instruction-editor .ql-editor:focus { outline: 2px solid #86b7fe; border-radius: 0 0 .65rem .65rem; }
+.instruction-editor #instruction-detail { flex-basis: 16rem; min-width: 0; width: auto; }
+.instruction-editor .ql-snow .ql-tooltip { z-index: 3; }

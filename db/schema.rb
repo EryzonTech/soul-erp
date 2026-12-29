@@ -377,6 +377,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_29_000002) do
     t.integer "from_day", default: 1, null: false
     t.integer "to_day"
     t.bigint "participant_id"
+    t.jsonb "instructions_delta"
     t.index ["institute_id"], name: "index_questions_on_institute_id"
     t.index ["participant_id"], name: "index_questions_on_participant_id"
     t.index ["question_category_id"], name: "index_questions_on_question_category_id"

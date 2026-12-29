@@ -1,4 +1,5 @@
-<%= form_with(model: [:institute_admin, @question], local: true, data: { controller: "question-form nested-form" }) do |f| %>
+<% retry_options = @master_source ? { url: institute_admin_question_path(@master_source), method: :patch } : {} %>
+<%= form_with(model: [:institute_admin, @question], **retry_options, local: true, data: { controller: "question-form nested-form" }) do |f| %>
   <% if @question.errors.any? %>
     <div class="alert alert-danger">
       <h6>Please fix the following errors:</h6>
@@ -52,13 +53,7 @@
     </div>
   </div>
 
-  <!-- Question Description -->
-  <div class="mb-4">
-    <%= f.text_area :description,
-        class: "form-control",
-        rows: 3,
-        placeholder: "Enter question description (optional)" %>
-  </div>
+  <%= render "shared/instruction_editor", form: f, portal: :institute_admin %>
 
   <!-- Question Type Selection -->
   <div class="row mb-3">

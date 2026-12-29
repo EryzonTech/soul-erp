@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
     <%= stylesheet_link_tag "application", "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "question_instructions" %>
     <%= javascript_importmap_tags %>
 
     <style>
@@ -330,6 +331,7 @@
 
       /* Main Content Styles */
       #main-content {
+        min-width: 0;
         margin-left: var(--sidebar-width);
         min-height: 100vh;
         transition: margin 0.4s cubic-bezier(0.4, 0, 0.2, 1);
@@ -1019,7 +1021,7 @@
           </button>
 
           <!-- Institute logo + name (left of topbar) -->
-          <div class="d-flex align-items-center gap-2 ms-2 ms-lg-0">
+          <div class="d-flex align-items-center gap-2 ms-2 me-2 ms-lg-0" style="min-width: 0;">
             <% logo_attached = begin
                  current_institute&.logo&.attached? && ActiveStorage::Blob.service.exist?(current_institute.logo.key)
                rescue StandardError

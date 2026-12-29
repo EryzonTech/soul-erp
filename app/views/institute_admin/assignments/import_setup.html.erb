@@ -682,9 +682,14 @@
 
                                     <div class="mb-0">
                                       <label class="form-label fw-semibold text-dark small">Description / Prompt (Optional)</label>
-                                      <textarea id="modal_q_desc_<%= cat.id %>_<%= q.id %>" 
-                                                rows="3" 
-                                                class="form-control rounded-3 border-secondary-subtle"><%= q.description %></textarea>
+                                      <% if q.instructions_delta.present? %>
+                                        <div class="p-3 bg-light rounded-3"><%= question_instructions(q, portal: :institute_admin) %></div>
+                                        <div class="form-text">You can edit these instructions in the question editor after import.</div>
+                                      <% else %>
+                                        <textarea id="modal_q_desc_<%= cat.id %>_<%= q.id %>"
+                                                  rows="3"
+                                                  class="form-control rounded-3 border-secondary-subtle"><%= q.description %></textarea>
+                                      <% end %>
                                     </div>
                                   </div>
                                   <div class="modal-footer border-top-0 pt-0 pb-4 px-4 justify-content-end gap-2">

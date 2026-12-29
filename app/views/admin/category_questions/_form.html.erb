@@ -45,11 +45,7 @@
     </div>
   </div>
 
-  <!-- Question Description -->
-  <div class="mb-4">
-    <%= f.label :description, "Description / Instructions (Optional)", class: "form-label font-weight-bold" %>
-    <%= f.text_area :description, class: "form-control rounded-3", rows: 3, placeholder: "Add helpful instructions or explanations..." %>
-  </div>
+  <%= render "shared/instruction_editor", form: f, portal: :admin %>
 
   <!-- Question Type Selection -->
   <div class="mb-4">

@@ -170,7 +170,8 @@ module InstituteAdmin
               inst_q.display_name = q_hash[:display_name] if q_hash.key?(:display_name)
               inst_q.from_day = q_hash[:from_day].to_i if q_hash[:from_day].to_i > 0
               inst_q.to_day = q_hash[:to_day].to_i if q_hash[:to_day].to_i > 0
-              inst_q.description = q_hash[:description] if q_hash.key?(:description)
+              # The import overrides support plain descriptions only.
+              inst_q.description = q_hash[:description] if q_hash.key?(:description) && inst_q.instructions_delta.nil?
               inst_q.save!
             end
 

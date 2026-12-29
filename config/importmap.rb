@@ -1,6 +1,7 @@
 # Pin npm packages by running ./bin/importmap
 
 pin "application"
+pin "quill", to: "quill.js", preload: false
 pin "@hotwired/turbo-rails", to: "turbo.min.js"
 pin "@rails/actioncable", to: "actioncable.esm.js"
 pin "@hotwired/stimulus", to: "stimulus.min.js"

@@ -1,4 +1,15 @@
 Rails.application.routes.draw do
+  [:admin, :institute_admin].each do |portal|
+    namespace portal do
+      resources :instruction_images, only: [:create, :show] do
+        post :preview, on: :collection
+      end
+    end
+  end
+  namespace :participant_portal do
+    get "questions/:question_id/instruction_images/:id", to: "instruction_images#show", as: :instruction_image
+  end
+
   namespace :institute_admin do
     resources :certificate_configurations
   end

@@ -2,6 +2,10 @@ class Question < ApplicationRecord
   belongs_to :institute, optional: true
   belongs_to :participant, optional: true
   belongs_to :question_category, optional: true
+  has_many_attached :instruction_images
+
+  attr_accessor :instructions_json, :instruction_editor
+  before_validation :prepare_instructions, if: -> { instructions_json.present? }
 
   has_many :question_bundle_items, dependent: :destroy
   has_many :question_bundles, through: :question_bundle_items
@@ -41,6 +45,13 @@ class Question < ApplicationRecord
     else
       "All Days"
     end
+  end
+
+  # Share the underlying files while giving each copy independent attachments.
+  def initialize_dup(source)
+    super
+    self.instructions_json = self.instruction_editor = nil
+    self.instruction_images = source.instruction_images.blobs.to_a if instructions_delta.present?
   end
 
   def deep_clone_for_institute(target_institute, target_category = nil)
@@ -106,6 +117,18 @@ class Question < ApplicationRecord
   end
 
   private
+
+  def prepare_instructions
+    document = QuestionInstructions.parse(instructions_json)
+    # Preserve well-formed drafts on validation errors, including an expired upload.
+    self.instructions_delta = document.empty? ? nil : document.delta
+    self.description = document.plain_text
+    images = instruction_editor.resolve(document.image_ids, self)
+    return if images.empty? && instructions_delta_was.blank?
+    self.instruction_images = images if images.map(&:id).sort != instruction_images.blobs.map(&:id).sort
+  rescue QuestionInstructions::Invalid => error
+    errors.add(:description, error.message)
+  end
 
   def set_default_position
     scope = if question_category_id.present?

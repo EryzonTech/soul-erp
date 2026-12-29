@@ -7,6 +7,11 @@ class ApplicationController < ActionController::Base
 
   protected
 
+  def send_instruction_image(blob)
+    response.headers["Cache-Control"] = "private, no-store"
+    send_data blob.download, filename: blob.filename.to_s, type: blob.content_type, disposition: "inline"
+  end
+
   def configure_permitted_parameters
     added_attrs = [ :username, :email, :password, :password_confirmation, :remember_me ]
     devise_parameter_sanitizer.permit :sign_up, keys: added_attrs

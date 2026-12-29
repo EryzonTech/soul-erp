@@ -6,9 +6,7 @@
       </span>
       <div style="min-width: 0;">
         <h6 class="mb-1 fw-bold text-dark text-break" style="font-size: 0.98rem; line-height: 1.4;"><%= response.question.title %></h6>
-        <% if response.question.description.present? %>
-          <p class="text-secondary small mb-0 mt-1" style="line-height: 1.45;"><%= response.question.description %></p>
-        <% end %>
+        <%= question_instructions(response.question) %>
       </div>
     </div>
     <div class="d-flex align-items-center gap-1.5 flex-shrink-0">

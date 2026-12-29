@@ -137,9 +137,7 @@
                     </div>
                   </div>
 
-                  <% if question.description.present? %>
-                    <p class="text-muted small mb-2"><%= question.description %></p>
-                  <% end %>
+                  <%= question_instructions(question) %>
 
                   <!-- Question Options (Read-only) -->
                   <% if question.options.present? %>

@@ -110,7 +110,7 @@ module InstituteAdmin
           cloned = @question.dup
           cloned.institute = current_institute
           cloned.question_category = @question.question_category
-          cloned.save!(validate: false)
+          @master_source = @question
           @question = cloned
 
           # Strip master option IDs so remaining options are cleanly created for this new question
@@ -208,22 +208,24 @@ module InstituteAdmin
         new_question = nil
 
         ActiveRecord::Base.transaction do
+          new_question = current_institute.questions.new(
+            title: "Copy of #{original_question.title}",
+            description: original_question.description,
+            display_name: original_question.display_name ? "Copy of #{original_question.display_name}" : nil,
+            question_type: original_question.question_type,
+            required: original_question.required,
+            active: original_question.active,
+            max_rating: original_question.max_rating,
+            duration_days: original_question.duration_days,
+            from_day: original_question.from_day,
+            to_day: original_question.to_day
+          )
+
+          new_question.instructions_delta = original_question.instructions_delta
+          new_question.instruction_images = original_question.instruction_images.blobs.to_a
+
           # For question types that require options, we need to handle differently
           if original_question.requires_options?
-            # First, create the question with validation skipped
-            new_question = current_institute.questions.new(
-              title: "Copy of #{original_question.title}",
-              description: original_question.description,
-              display_name: original_question.display_name ? "Copy of #{original_question.display_name}" : nil,
-              question_type: original_question.question_type,
-              required: original_question.required,
-              active: original_question.active,
-              max_rating: original_question.max_rating,
-              duration_days: original_question.duration_days,
-              from_day: original_question.from_day,
-              to_day: original_question.to_day
-            )
-
             # Temporarily disable validation
             new_question.validate_options_on_save = false if new_question.respond_to?(:validate_options_on_save=)
 
@@ -258,20 +260,6 @@ module InstituteAdmin
               raise ActiveRecord::Rollback, error_message
             end
           else
-            # For questions that don't require options, we can create normally
-            new_question = current_institute.questions.new(
-              title: "Copy of #{original_question.title}",
-              description: original_question.description,
-              display_name: original_question.display_name ? "Copy of #{original_question.display_name}" : nil,
-              question_type: original_question.question_type,
-              required: original_question.required,
-              active: original_question.active,
-              max_rating: original_question.max_rating,
-              duration_days: original_question.duration_days,
-              from_day: original_question.from_day,
-              to_day: original_question.to_day
-            )
-
             unless new_question.save
               error_message = "Failed to save question: #{new_question.errors.full_messages.join(', ')}"
               Rails.logger.error(error_message)
@@ -296,7 +284,7 @@ module InstituteAdmin
 
     def set_question
       @question = Question.includes(:options).find(params[:id])
-      if @question.institute_id.present? && @question.institute_id != current_institute.id
+      if @question.custom? || (@question.institute_id.present? && @question.institute_id != current_institute.id)
         raise ActiveRecord::RecordNotFound
       end
     end
@@ -305,6 +293,7 @@ module InstituteAdmin
       params.require(:question).permit(
         :title,
         :description,
+        :instructions_json,
         :display_name,
         :question_type,
         :required,
@@ -314,7 +303,12 @@ module InstituteAdmin
         :from_day,
         :to_day,
         options_attributes: [ :id, :text, :correct, :_destroy ]
-      )
+      ).tap do |attributes|
+        if attributes[:instructions_json].present?
+          attributes.delete(:description)
+          attributes[:instruction_editor] = QuestionImage.new(current_user, current_institute.id)
+        end
+      end
     end
 
     # Sanitize parameters
