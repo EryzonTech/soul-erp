@@ -47,7 +47,7 @@ module Rewards
       end
 
       models = ModelVersion.includes(:model).where(id: @version.calendar.values + [ @version.model_version_id ]).index_by(&:id)
-      unless models.values.all?(&:budgeted?) && (@version.calendar.values - models.keys).empty?
+      unless models.values.all? { |model| model.model.distribution == "budgeted" } && (@version.calendar.values - models.keys).empty?
         @errors[:calendar] = "Choose a budgeted reward model for each day."
         return
       end

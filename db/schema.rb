@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_29_000002) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_30_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -440,6 +440,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_29_000002) do
     t.bigint "budget_rupees"
     t.boolean "daily_schedule", default: false, null: false
     t.jsonb "daily_budgets", default: {}, null: false
+    t.jsonb "budget_overrides", default: {}, null: false
     t.index ["campaign_id", "created_at", "id"], name: "reward_campaign_versions_by_time"
     t.index ["institute_ids"], name: "index_reward_campaign_versions_on_institute_ids", using: :gin
     t.index ["model_version_id"], name: "index_reward_campaign_versions_on_model_version_id"
@@ -549,7 +550,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_29_000002) do
     t.string "template_code"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.string "distribution", default: "probability", null: false
+    t.string "distribution", default: "budgeted", null: false
     t.index ["distribution", "template_code"], name: "index_reward_models_on_distribution_and_template_code", unique: true
     t.check_constraint "distribution::text = ANY (ARRAY['probability'::character varying, 'budgeted'::character varying]::text[])", name: "reward_models_valid_distribution"
   end

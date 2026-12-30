@@ -88,7 +88,7 @@ module ParticipantPortal
       return [] unless ::Rewards::CaptureEvent.eligible_participant?(participant)
 
       today = ::Rewards::ZONE.today
-      ::Rewards::CampaignVersion.latest.for_institute(participant.institute_id).where(status: "active")
+      ::Rewards::CampaignVersion.latest.funded.for_institute(participant.institute_id).where(status: "active")
         .where("starts_on <= ? AND ends_on >= ?", today, today).order(:ends_on, :name, :id).filter_map do |version|
           triggers = version.applicable_triggers_for(participant, date: today)
           [ version, triggers ] if triggers.present?

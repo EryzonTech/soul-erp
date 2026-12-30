@@ -1,7 +1,9 @@
+require_relative "../../reward_test_support"
 require "test_helper"
 
 module Rewards
   class FlowsTest < ActiveSupport::TestCase
+    include RewardTestSupport
     setup do
       @admin = users(:master_admin)
       @student = participants(:two)
@@ -94,9 +96,13 @@ module Rewards
       event = CaptureEvent.login(@user)
       travel 1.minute do
         next_version = model.save_version!(name: "Edited", status: "active", description: "", actor: @admin,
-          outcomes: outcome("coins", 20), expected_version_id: original.model_version_id)
+          winning_share: BASIS_POINTS, coin_share: 0, outcomes: [ cash_tier ], budget_rupees: 200, expected_version_id: original.model_version_id)
         assert_equal original.model_version_id, campaign.current_version.model_version_id
-        revised = campaign.save_version!(config(original).merge("model_version_id" => next_version.id),
+        assert_raises ActiveRecord::RecordInvalid do
+          campaign.save_version!(config(original).merge("model_version_id" => next_version.id),
+            actor: @admin, expected_version_id: original.id)
+        end
+        revised = campaign.save_version!(config(original).merge("name" => "Edited"),
           actor: @admin, expected_version_id: original.id)
         RewardEventJob.perform_now(@student.id)
 
@@ -114,8 +120,10 @@ module Rewards
     test "India midnight separates login limits and calendar override applies to its own day" do
       travel_to Time.utc(2026, 12, 1, 18, 29, 59) do
         @day = ZONE.today
-        coins = model_version("coins", 25)
-        @campaign = publish(triggers: { "first_login" => { "limit" => "day" } }, calendar: { "2" => coins.id }, daily_cap: 1)
+        special = cash_model(@admin, name: "Special")
+        @campaign = publish(triggers: { "first_login" => { "limit" => "day" } }, calendar: { "2" => special.id },
+          daily_schedule: true, daily_cap: 1)
+        @campaign.budget_plan.entries.where(earning_day: 2).update_all(outcome_type: "coins", amount: 25)
         2.times { CaptureEvent.login(@user) }
         RewardEventJob.perform_now(@student.id)
         assert_equal [ "money" ], Card.where(campaign: @campaign).pluck(:outcome_type)
@@ -174,7 +182,9 @@ module Rewards
       # Simulate legacy data that predates the ownership validation.
       AssignmentParticipant.insert_all!([ { assignment_id: foreign_assignment.id, participant_id: @student.id } ])
       matching = { "first_login" => { "limit" => "day" }, "attendance" => { "limit" => "day" } }
-      campaign = publish(triggers: matching, institute_ids: [ foreign_institute.id, @institute.id ], assignment_ids: [ foreign_assignment.id ])
+      assert_raises ActiveRecord::RecordInvalid do
+        publish(triggers: matching, institute_ids: [ foreign_institute.id, @institute.id ], assignment_ids: [ foreign_assignment.id ])
+      end
       local_campaign = publish(triggers: matching, assignment_ids: [ linked_assignment.id ])
       CaptureEvent.login(@user)
       program = training_programs(:two)
@@ -182,8 +192,7 @@ module Rewards
       program.attendances.create!(participant: @student, date: @day, status: "present", marked_by: @admin)
       RewardEventJob.perform_now(@student.id)
       assert_equal 2, Event.where(participant_id: @student.id).where.not(processed_at: nil).count
-      assert_not Match.exists?(campaign_version_id: campaign.current_version.id)
-      assert_not Card.exists?(campaign: campaign)
+      assert_equal [ local_campaign.id ], Card.distinct.pluck(:campaign_id)
       assert_equal 2, Card.where(campaign: local_campaign).count
     end
 
@@ -213,7 +222,8 @@ module Rewards
 
     test "better luck and a card past its reveal deadline post no ledger credit" do
       campaign = publish(triggers: { "first_login" => { "limit" => "day" } },
-        model_version_id: model_version("better_luck", 0).id, ends_on: @day, reveal_by: @day)
+        ends_on: @day, reveal_by: @day)
+      set_reserved_prize(campaign, @student, "better_luck", 0)
       CaptureEvent.login(@user)
       RewardEventJob.perform_now(@student.id)
       card = Card.find_by!(campaign: campaign)
@@ -271,6 +281,7 @@ module Rewards
       RevealCard.call(first_card)
       wallet = first_card.wallet
       reserved = ManagePayout.reserve!(wallet, actor: @admin)
+      campaign = publish(triggers: { "first_login" => { "limit" => "day" } })
 
       travel_to (@day + 1).in_time_zone(ZONE) + 1.hour do
         event = CaptureEvent.login(@user)
@@ -329,16 +340,9 @@ module Rewards
       defaults = { name: "Flow campaign", status: "active", starts_on: @day, ends_on: @day + 7,
         description: "", rules: "", institute_ids: [ @institute.id ], model_version_id: nil }
       result = defaults.merge(attributes)
-      result[:model_version_id] ||= model_version("money", 15_000).id
+      result[:assignment_ids] ||= [ linked_assignment.id ]
+      result[:model_version_id] ||= cash_model(@admin).id
       Campaign.new.tap { |campaign| campaign.save_version!(result, actor: @admin) }
-    end
-
-    def model_version(kind, amount)
-      Model.new.save_version!(name: "Test #{kind}", status: "active", description: "", actor: @admin, outcomes: outcome(kind, amount))
-    end
-
-    def outcome(kind, amount)
-      [ { "kind" => kind, "weight" => BASIS_POINTS, "minimum" => amount, "maximum" => amount } ]
     end
   end
 end

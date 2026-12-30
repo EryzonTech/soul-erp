@@ -13,8 +13,8 @@ module Rewards
     ASSIGNMENT_TRIGGERS = %w[assignment_start assignment_submit selected_question].freeze
     TRIGGER_ACTIVITIES = { "first_login" => "login", "timed_login" => "login", "selected_question" => "assignment_submit" }.freeze
     LIMITS = { "day" => "Once per day", "assignment" => "Once per assignment", "campaign" => "Once per campaign" }.freeze
-    CONFIG_ATTRIBUTES = %w[name status description rules institute_ids assignment_ids model_version_id starts_on ends_on reveal_by daily_cap triggers calendar budget_rupees daily_schedule daily_budgets].freeze
-    FROZEN_BUDGET_ATTRIBUTES = %w[institute_ids assignment_ids model_version_id starts_on ends_on budget_rupees daily_schedule daily_budgets calendar].freeze
+    CONFIG_ATTRIBUTES = %w[name status description rules institute_ids assignment_ids model_version_id starts_on ends_on reveal_by daily_cap triggers calendar budget_rupees daily_schedule daily_budgets budget_overrides].freeze
+    FROZEN_BUDGET_ATTRIBUTES = %w[institute_ids assignment_ids model_version_id starts_on ends_on budget_rupees daily_schedule daily_budgets budget_overrides calendar].freeze
     MAX_BUDGET_RUPEES = 9_223_372_036_854_775_807
 
     belongs_to :campaign, class_name: "Rewards::Campaign", inverse_of: :versions
@@ -30,6 +30,7 @@ module Rewards
     validate :validate_model_versions
     validate :validate_budget_configuration
 
+    scope :funded, -> { where(campaign_id: BudgetPlan.select(:campaign_id)) }
     scope :for_institute, ->(id) { where("institute_ids @> ARRAY[?]::bigint[]", id) }
 
     def self.latest
@@ -60,12 +61,13 @@ module Rewards
     attr_reader :budget_split
 
     def apply_model_budget
-      @budget_split = ModelBudgetSplit.new(self)
+      # Activated campaigns retain their original reservations, including older multi-model plans.
+      @budget_split = ModelBudgetSplit.new(self, reserved: campaign&.budget_plan&.campaign_version)
       if budget_split.automatic?
         if daily_schedule?
           self.budget_rupees = nil
           self.daily_budgets = budget_split.amounts
-          self.budget_rupees = budget_split.total if budget_split.errors.empty? && budget_split.rows.any?
+          self.budget_rupees = budget_split.total if budget_split.errors.empty? && budget_split.amounts.any?
         else
           if budget_rupees_before_type_cast.present? && (!valid_budget_rupees? || budget_rupees != model_version.budget_rupees)
             errors.add(:budget_rupees, "must match the selected model budget")
@@ -79,7 +81,7 @@ module Rewards
 
     def scheduled_total
       split = budget_split || ModelBudgetSplit.new(self)
-      return split.total if split.automatic? && split.errors.empty? && split.rows.any?
+      return split.total if split.automatic? && split.errors.empty? && split.amounts.any?
       return if split.automatic?
 
       return unless starts_on && ends_on && ends_on >= starts_on
@@ -110,8 +112,12 @@ module Rewards
       Assignment.where(id: assignment_ids, institute_id: institute_ids)
     end
 
+    def retired?
+      model_version_id.present? && !budgeted?
+    end
+
     def budgeted?
-      model_version&.budgeted?
+      model_version&.model&.distribution == "budgeted"
     end
 
     def valid_budget_rupees?
@@ -119,13 +125,13 @@ module Rewards
     end
 
     def budget_roster_includes?(participant, date)
-      !budgeted? || campaign.budget_plan&.entries&.exists?(earning_day: earning_day(date), participant_id: participant.id, institute_id: participant.institute_id)
+      campaign.budget_plan&.entries&.exists?(earning_day: earning_day(date), participant_id: participant.id, institute_id: participant.institute_id)
     end
 
     def potential_overlaps(today = ZONE.today)
       return [] unless status == "active" && ends_on >= today
 
-      self.class.latest.where(status: "active").where.not(campaign_id: campaign_id)
+      self.class.latest.funded.where(status: "active").where.not(campaign_id: campaign_id)
         .where("starts_on <= ? AND ends_on >= ?", ends_on, [ starts_on, today ].max)
         .where("institute_ids && ARRAY[?]::bigint[]", institute_ids).order(:name, :id).select do |other|
           shared_activities = trigger_activities & other.trigger_activities
@@ -267,35 +273,29 @@ module Rewards
     def validate_model_versions
       return if status == "inactive"
 
-      if status == "active" && model_version_id.nil?
+      if (status == "active" || daily_schedule?) && model_version_id.nil?
         errors.add(:model_version, "is required")
       end
       if calendar.keys.any? { |day| !day.match?(/\A(?:[1-9]|1\d|2[0-8])\z/) }
         errors.add(:calendar, "supports only days 1 through 28")
       end
-      if daily_schedule? && !budgeted?
-        errors.add(:model_version, "must be a budgeted model for a daily schedule")
-      end
+      errors.add(:calendar, "requires a daily schedule") if calendar.any? && !daily_schedule?
       ids = (calendar.values + [ model_version_id ]).compact.uniq
       return if ids.empty?
 
-      published = ModelVersion.where(id: ids, status: "active").joins(:model).merge(Model.active)
+      published = ModelVersion.where(id: ids, status: "active").joins(:model).merge(Model.active.budgeted)
       if published.count != ids.size
         errors.add(:model_version, "and calendar overrides must refer to published versions of active models")
-      elsif budgeted? && !campaign&.budget_plan && published.available_for_allocation.count != ids.size
+      elsif !campaign&.budget_plan && published.available_for_allocation.count != ids.size
         errors.add(:model_version, "has an updated budget. Select the latest version for the campaign and scheduled days.")
-      end
-      if calendar.present?
-        distribution = daily_schedule? ? "budgeted" : "probability"
-        if (budgeted? && !daily_schedule?) || ModelVersion.where(id: calendar.values).joins(:model)
-            .where.not(reward_models: { distribution: distribution }).exists?
-          errors.add(:calendar, "must use only #{distribution} models")
-        end
       end
     end
 
     def validate_budget_configuration
       budget_split.errors.each { |message| errors.add(:daily_budgets, message) }
+      if budget_overrides.present? && (!daily_schedule? || !budget_split.automatic?)
+        errors.add(:daily_budgets, "require a scheduled model with a saved budget")
+      end
       if daily_schedule?
         if daily_budgets.any? { |key, value| !key.match?(/\A(?:[1-9]|1\d|2[0-8])\z/) || !value.is_a?(Integer) || !value.between?(1, MAX_BUDGET_RUPEES) }
           errors.add(:daily_budgets, "must be positive whole rupees for days 1 to 28")

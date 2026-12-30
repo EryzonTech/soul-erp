@@ -1,7 +1,9 @@
+require_relative "../../reward_test_support"
 require "test_helper"
 
 module Rewards
   class ConcurrencyTest < ActiveSupport::TestCase
+    include RewardTestSupport
     self.use_transactional_tests = false
 
     test "independent connections issue, reveal, reserve and record payment once" do
@@ -10,12 +12,12 @@ module Rewards
       @institute = @student.institute
       @institute.update_columns(active: true)
       day = ZONE.today
-      @model = Model.new
-      @model_version = @model.save_version!(name: "Concurrency model", status: "active", description: "", actor: @actor,
-        outcomes: [ { "kind" => "money", "weight" => BASIS_POINTS, "minimum" => 20_000, "maximum" => 20_000 } ])
+      @assignment = reward_assignment(@student, day)
+      @model_version = cash_model(@actor, budget: 200)
+      @model = @model_version.model
       @campaign = Campaign.new
       @campaign_version = @campaign.save_version!({ name: "Concurrency campaign", status: "active", description: "", rules: "",
-        institute_ids: [ @institute.id ], model_version_id: @model_version.id, starts_on: day, ends_on: day + 1,
+        institute_ids: [ @institute.id ], assignment_ids: [ @assignment.id ], model_version_id: @model_version.id, starts_on: day, ends_on: day + 1,
         triggers: { "first_login" => { "limit" => "day" } } }, actor: @actor)
       @event = CaptureEvent.login(@student.user)
 

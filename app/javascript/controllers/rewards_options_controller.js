@@ -6,13 +6,12 @@ const groupSelector = "[data-reward-options-group]"
 
 export default class extends Controller {
   static targets = ["institutes", "assignments", "questions", "error", "trigger", "triggerChoice",
-    "calendarRow", "calendarRows", "calendarTemplate", "calendarChoice", "overlapWarning", "campaignStart", "campaignEnd", "summary",
+    "overlapWarning", "campaignStart", "campaignEnd", "summary",
     "assignmentStatus"]
   static values = { url: String, today: String, assignmentGroups: Array }
 
   connect() {
     this.syncTriggerChoices()
-    this.syncChoices(this.calendarChoiceTarget, this.calendarRowTargets)
     for (const picker of [this.institutesTarget, this.assignmentsTarget, this.questionsTarget]) this.syncBulkSelections(picker)
     this.updateSummary()
     if (this.hasOverlapWarningTarget) this.overlapWarningTarget.focus()
@@ -43,32 +42,6 @@ export default class extends Controller {
 
   syncTriggerChoices() {
     this.syncChoices(this.triggerChoiceTarget, this.triggerTargets.filter(trigger => !trigger.hidden))
-  }
-
-  addCalendarOverride() {
-    const day = this.calendarChoiceTarget.value
-    if (!day) return
-
-    const row = this.calendarTemplateTarget.content.firstElementChild.cloneNode(true)
-    const model = row.querySelector("select")
-    const label = row.querySelector("label")
-    row.dataset.key = day
-    model.id = `calendar-day-${day}`
-    model.name = `reward_campaign[calendar][${day}]`
-    label.htmlFor = model.id
-    label.textContent = `Day ${day}`
-    row.querySelector("button").setAttribute("aria-label", `Remove day ${day} override`)
-
-    const nextRow = this.calendarRowTargets.find(existing => Number(existing.dataset.key) > Number(day))
-    this.calendarRowsTarget.insertBefore(row, nextRow ?? null)
-    this.syncChoices(this.calendarChoiceTarget, this.calendarRowTargets)
-    model.focus()
-  }
-
-  removeCalendarOverride({ currentTarget }) {
-    currentTarget.closest(".reward-calendar-override").remove()
-    this.syncChoices(this.calendarChoiceTarget, this.calendarRowTargets)
-    this.calendarChoiceTarget.focus()
   }
 
   syncChoices(choice, rows) {

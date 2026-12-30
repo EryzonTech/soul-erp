@@ -25,13 +25,13 @@
             <tr>
               <th scope="row">
                 <div class="reward-admin-list-item">
-                  <span class="reward-admin-icon <%= 'reward-admin-icon-probability' unless model.budgeted? %>" aria-hidden="true">
-                    <i class="bi <%= model.budgeted? ? 'bi-wallet2' : 'bi-percent' %>"></i>
+                  <span class="reward-admin-icon" aria-hidden="true">
+                    <i class="bi bi-wallet2"></i>
                   </span>
                   <div class="reward-admin-identity">
                     <%= link_to model.name, edit_admin_rewards_model_path(model), class: "reward-admin-name" %>
                     <div class="reward-admin-meta">
-                      <span><%= model.budgeted? ? "Model budget" : "Probability" %></span>
+                      <span>Model budget</span>
                       <span class="reward-admin-status" data-status="<%= model.status %>"><%= model.status.humanize %></span>
                     </div>
                   </div>
@@ -39,11 +39,9 @@
               </th>
               <td>
                 <div class="reward-admin-row-actions">
-                  <% if model.budgeted? %>
-                    <%= button_to duplicate_admin_rewards_model_path(model), class: "btn reward-admin-icon-button",
-                      aria: { label: "Duplicate #{model.name}" }, title: "Duplicate #{model.name}" do %>
-                      <i class="bi bi-copy" aria-hidden="true"></i>
-                    <% end %>
+                  <%= button_to duplicate_admin_rewards_model_path(model), class: "btn reward-admin-icon-button",
+                    aria: { label: "Duplicate #{model.name}" }, title: "Duplicate #{model.name}" do %>
+                    <i class="bi bi-copy" aria-hidden="true"></i>
                   <% end %>
                   <%= link_to edit_admin_rewards_model_path(model), class: "btn reward-admin-button reward-admin-edit",
                     aria: { label: "Edit #{model.name}" } do %>

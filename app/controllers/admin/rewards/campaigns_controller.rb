@@ -18,6 +18,9 @@ module Admin
       def edit
         @campaign = ::Rewards::Campaign.find(params[:id])
         @version = @campaign.current_version
+        if @version.retired?
+          return redirect_to admin_rewards_root_path, alert: "This campaign has retired. Duplicate it to choose a new model and budget."
+        end
         @expected_version_id = @version.id
         render_form
       end
@@ -35,6 +38,7 @@ module Admin
         @campaign = ::Rewards::Campaign.new
         @version = ::Rewards::CampaignVersion.new(source.attributes.slice(*::Rewards::CampaignVersion::CONFIG_ATTRIBUTES))
         @version.assign_attributes(name: "Copy of #{source.name}".truncate(120), status: "draft", budget_rupees: nil, daily_budgets: {})
+        @version.assign_attributes(model_version_id: nil, calendar: {}) if source.retired?
         # A copied schedule may need adjustment if its linked records have changed.
         @campaign.save_version!(@version.attributes.slice(*::Rewards::CampaignVersion::CONFIG_ATTRIBUTES), actor: current_user)
         redirect_to edit_admin_rewards_campaign_path(@campaign), notice: "Draft campaign copied.", status: :see_other
@@ -117,10 +121,10 @@ module Admin
         @available_assignment_groups = assignment_groups(available_assignments(selectable_institute_ids))
         @assignment_groups = @available_assignment_groups.select { |group| @version.institute_ids.include?(group.fetch(:id)) }
         @questions = available_questions(assignments.where(id: @version.assignment_ids))
-        selected_models = @version.calendar.values + [ @version.model_version_id ]
-        versions = ::Rewards::ModelVersion.available_for_allocation.where(status: "active").joins(:model).merge(::Rewards::Model.active)
+        selected_models = (@version.calendar.values + [ @version.model_version_id ]).compact
+        versions = ::Rewards::ModelVersion.available_for_allocation.where(status: "active").joins(:model).merge(::Rewards::Model.active.budgeted)
         @model_versions = ::Rewards::ModelVersion.where(id: versions.select(:id))
-          .or(::Rewards::ModelVersion.where(id: selected_models.compact)).includes(:model).order(:name, id: :desc)
+          .or(::Rewards::ModelVersion.where(id: selected_models, model_id: ::Rewards::Model.budgeted.select(:id))).includes(:model).order(:name, id: :desc)
         prepare_budget_preview
         render :form, status: status
       end
@@ -150,7 +154,8 @@ module Admin
       def campaign_attributes
         trigger_fields = ::Rewards::CampaignVersion::TRIGGERS.keys.index_with { [ :enabled, :limit, :time, question_ids: [] ] }
         form = params.require(:reward_campaign).permit(:name, :status, :description, :rules, :starts_on, :ends_on, :reveal_by,
-          :model_version_id, :daily_cap, :budget_rupees, :daily_schedule, institute_ids: [], assignment_ids: [], calendar: {}, daily_budgets: {},
+          :model_version_id, :daily_cap, :budget_rupees, :daily_schedule,
+          institute_ids: [], assignment_ids: [], calendar: {}, daily_budgets: {}, budget_overrides: {},
           triggers: trigger_fields)
         requested_status = params[:confirm_overlap].present? ? "active" : params[:campaign_status]
         form[:status] = requested_status if %w[draft active inactive].include?(requested_status)
@@ -160,11 +165,17 @@ module Admin
           [ kind, attributes.slice("limit", "time").merge("question_ids" => ids(attributes["question_ids"])) ]
         end.to_h
         calendar = (form.delete(:calendar)&.to_h || {}).reject { |_, value| value.blank? }.transform_values(&:to_i)
-        budgets = (form.delete(:daily_budgets)&.to_h || {}).reject { |_, value| value.blank? }.transform_values do |value|
+        overrides = amounts(form.delete(:budget_overrides))
+        budgets = amounts(form.delete(:daily_budgets))
+        form.merge(budget_overrides: overrides, daily_budgets: budgets,
+          name: form[:name].to_s.strip, description: form[:description].to_s, rules: form[:rules].to_s,
+          institute_ids: ids(form[:institute_ids]), assignment_ids: ids(form[:assignment_ids]), triggers: triggers, calendar: calendar)
+      end
+
+      def amounts(fields)
+        (fields&.to_h || {}).reject { |_, value| value.blank? }.transform_values do |value|
           value.to_s.match?(/\A\d{1,19}\z/) ? value.to_i : value.to_s
         end
-        form.merge(daily_budgets: budgets, name: form[:name].to_s.strip, description: form[:description].to_s, rules: form[:rules].to_s,
-          institute_ids: ids(form[:institute_ids]), assignment_ids: ids(form[:assignment_ids]), triggers: triggers, calendar: calendar)
       end
 
       def ids(values)

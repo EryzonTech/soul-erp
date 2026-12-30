@@ -1,10 +1,8 @@
 <%= render layout: "rewards/page", locals: { title: @campaign.persisted? ? "Edit campaign" : "New campaign", admin_navigation: true } do %>
   <%= render "rewards/errors", messages: @form_errors %>
   <% model_options = @model_versions.map { |version| ["#{version.name} · version #{version.id}", version.id,
-    { data: { budgeted: version.budgeted?, model_budget: version.budget_rupees } }] } %>
-  <% cash_options, calendar_options = model_options.partition { |_, _, attributes| attributes.dig(:data, :budgeted) } %>
-  <% model_groups = [["Campaign budget", cash_options], ["Probability", calendar_options]].reject { |_, options| options.empty? } %>
-  <% budgeted = @version.budgeted? %>
+    { data: { model_budget: version.budget_rupees } }] } %>
+  <% budgeted = @version.model_version.present? %>
   <% locked = @budget_plan.present? %>
   <%= form_with model: @version, scope: :reward_campaign,
       url: @campaign.persisted? ? admin_rewards_campaign_path(@campaign) : admin_rewards_campaigns_path,
@@ -20,7 +18,7 @@
       <% %i[institute_ids assignment_ids].each do |field| %>
         <% @version.public_send(field).each do |id| %><%= hidden_field_tag "reward_campaign[#{field}][]", id, id: nil %><% end %>
       <% end %>
-      <% %i[calendar daily_budgets].each do |field| %>
+      <% %i[calendar daily_budgets budget_overrides].each do |field| %>
         <% @version.public_send(field).each do |day, value| %>
           <%= hidden_field_tag "reward_campaign[#{field}][#{day}]", value, id: nil %>
         <% end %>
@@ -29,7 +27,7 @@
         <%= hidden_field_tag "reward_campaign[#{field}]", @version.public_send(field), id: nil %>
       <% end %>
     <% end %>
-    <div class="reward-admin-editor">
+    <div class="reward-flow">
       <div class="reward-flow">
         <section class="reward-panel" aria-labelledby="reward-campaign-details">
           <header class="reward-panel-heading">
@@ -60,6 +58,15 @@
               </div>
             </fieldset>
             <p class="reward-campaign-roster" aria-live="polite"><i class="bi bi-people" aria-hidden="true"></i><strong data-rewards-budget-target="population"><%= number_with_delimiter(@participant_count) %></strong> eligible participants in linked assignments</p>
+            <details class="reward-eligibility">
+              <summary><i class="bi bi-info-circle" aria-hidden="true"></i> Who is eligible?</summary>
+              <ul class="mb-0">
+                <li>Participants need an active participant profile and account in the same active, selected institute. Deleted accounts and profiles are excluded.</li>
+                <li>They must be assigned directly or belong to a linked section through their user account. Each person counts once across all linked assignments.</li>
+                <li>Assignments must be active and overlap the remaining earning window. Each daily roster includes assignments starting by that date.</li>
+                <li>Activation fixes the roster. Participants must still have access when they complete an earning activity.</li>
+              </ul>
+            </details>
             <p class="form-text mt-3 mb-0">Link assignments to award cards for starting, submitting, or answering selected questions.</p>
             <p class="form-text mb-0">Select all includes active assignments that overlap the earning window and run through the last earning day.</p>
             <p class="form-text mb-0" data-rewards-options-target="assignmentStatus" role="status"></p>
@@ -142,14 +149,14 @@
           <div class="row g-3">
             <div class="col-sm-6">
               <%= f.label :model_version_id, "Reward model", class: "form-label" %>
-              <%= f.select :model_version_id, grouped_options_for_select(model_groups, @version.model_version_id),
+              <%= f.select :model_version_id, options_for_select(model_options, @version.model_version_id),
                 { include_blank: "Choose a reward model" }, disabled: locked,
                 class: "form-select", data: { budget_input: true, rewards_budget_target: "selectedModel" } %>
               <% if model_options.empty? %>
                 <p class="form-text mb-0"><%= link_to "Create or activate a reward model", admin_rewards_models_path %> before activating the campaign.</p>
               <% end %>
             </div>
-            <div class="col-sm-6" data-rewards-budget-target="budgetField" <%= "hidden" if !budgeted || @version.daily_schedule? %>>
+            <div class="col-sm-6" data-rewards-budget-target="budgetField" <%= "hidden" if !budgeted %>>
               <%= f.label :budget_rupees, "Total cash budget (₹)", class: "form-label" %>
               <%= f.number_field :budget_rupees, value: @version.budget_rupees_before_type_cast, min: 1, step: 1,
                 readonly: @version.model_version&.budget_rupees.present?, disabled: locked || !budgeted || @version.daily_schedule?, class: "form-control", data: { budget_input: true } %>
@@ -163,6 +170,7 @@
               data: { budget_input: true, rewards_budget_target: "daily" } %>
             <%= f.label :daily_schedule, "Set a model and budget for each day", class: "form-check-label fw-semibold" %>
           </div>
+          <%= render "daily_schedule", locked: locked, model_options: model_options %>
           <div class="reward-campaign-budget-preview" data-rewards-budget-target="previewPanel" <%= "hidden" unless budgeted %>>
             <h3 class="h6 mt-3"><%= locked ? "Reserved distribution" : "Distribution preview" %></h3>
             <div data-rewards-budget-target="preview" aria-live="polite">
@@ -173,9 +181,7 @@
       </section>
     </div>
 
-    <%= render "daily_schedule", locked: locked, cash_options: cash_options %>
-
-    <details class="reward-panel reward-panel-body reward-calendar" <%= "open" if @field_errors && %i[reveal_by daily_cap calendar description rules].any? { |field| @field_errors[field].present? } %>>
+    <details class="reward-panel reward-panel-body reward-advanced" <%= "open" if @field_errors && %i[reveal_by daily_cap calendar description rules].any? { |field| @field_errors[field].present? } %>>
       <summary>Advanced settings</summary>
       <div>
         <div class="row g-3 mb-4">
@@ -201,26 +207,6 @@
           </div>
         </div>
         <%= reward_field_errors(@field_errors, :calendar) %>
-        <fieldset data-rewards-budget-target="calendar" <%= "hidden disabled" if budgeted %>>
-        <legend class="h6 fw-semibold">Reward calendar</legend>
-        <p class="form-text mt-0">Day 1 is the first day participants can earn cards. Days without an override use the selected model.</p>
-        <div class="d-grid gap-2" data-rewards-options-target="calendarRows">
-          <% (budgeted ? {} : @version.calendar).sort_by { |day, _| day.to_i }.each do |day, model_id| %>
-            <%= render "calendar_override", day: day, model_id: model_id, model_options: calendar_options %>
-          <% end %>
-        </div>
-        <template data-rewards-options-target="calendarTemplate">
-          <%= render "calendar_override", day: "NEW_DAY", model_id: nil, model_options: calendar_options %>
-        </template>
-        <div class="row mt-3">
-          <div class="col-sm-6">
-            <%= label_tag "reward-calendar-choice", "Add calendar override", class: "form-label" %>
-            <%= select_tag "reward-calendar-choice", options_for_select((1..28).map { |day| ["Day #{day}", day] }),
-              include_blank: "Choose a day", class: "form-select",
-              data: { rewards_options_target: "calendarChoice", action: "change->rewards-options#addCalendarOverride" } %>
-          </div>
-        </div>
-        </fieldset>
       </div>
     </details>
     <% if @overlapping_campaigns %>

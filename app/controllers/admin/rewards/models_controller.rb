@@ -2,7 +2,7 @@ module Admin
   module Rewards
     class ModelsController < Admin::BaseController
       def index
-        @models = ::Rewards::Model.order(:name, :id).page(params[:page]).per(30)
+        @models = ::Rewards::Model.budgeted.order(:name, :id).page(params[:page]).per(30)
         template_codes = ::Rewards::TemplateModels::PRESETS.keys
         @templates_missing = ::Rewards::Model.budgeted.where(template_code: template_codes).count < template_codes.size
       end
@@ -20,7 +20,7 @@ module Admin
       end
 
       def edit
-        @record = ::Rewards::Model.find(params[:id])
+        @record = ::Rewards::Model.budgeted.find(params[:id])
         @version = @record.current_version
         @expected_version_id = @version.id
         render :form
@@ -31,15 +31,11 @@ module Admin
       end
 
       def update
-        save(::Rewards::Model.find(params[:id]))
+        save(::Rewards::Model.budgeted.find(params[:id]))
       end
 
       def duplicate
-        source = ::Rewards::Model.find(params[:id])
-        unless source.budgeted?
-          return redirect_to admin_rewards_models_path, alert: "Use New reward model to create a model for future campaigns.", status: :see_other
-        end
-
+        source = ::Rewards::Model.budgeted.find(params[:id])
         version = source.current_version
         record = ::Rewards::Model.new(distribution: "budgeted")
         record.save_version!(name: "Copy of #{version.name}".truncate(120), status: "draft", description: version.description,
@@ -49,15 +45,9 @@ module Admin
       end
 
       def preview
-        @record = params[:editing_id].present? ? ::Rewards::Model.find(params[:editing_id]) : ::Rewards::Model.new(distribution: "budgeted")
+        @record = params[:editing_id].present? ? ::Rewards::Model.budgeted.find(params[:editing_id]) : ::Rewards::Model.new(distribution: "budgeted")
         prepare_form
-        return budget_preview if @record.budgeted?
-
-        @population = Integer(params[:population].to_s, exception: false)
-        @version.valid?
-        @version.errors.add(:base, "Enter a sample size from 1 to 1,000,000.") unless @population&.between?(1, 1_000_000)
-        @preview = @version.errors.empty?
-        render :form, status: @preview ? :ok : :unprocessable_entity
+        budget_preview
       end
 
       private
@@ -89,19 +79,17 @@ module Admin
       def prepare_form
         @expected_version_id = params[:expected_version_id]
         attributes = params.require(:reward_model).permit(:name, :description, :status, :budget_rupees, :winning_share, :coin_share, :coin_amount,
-          outcomes: [ :kind, :category, :probability, :minimum, :maximum, :winner_share, :budget_share ])
+          outcomes: [ :category, :winner_share, :budget_share ])
         @raw_rows = (attributes.delete(:outcomes)&.values || []).first(101).map(&:to_h)
-        outcomes = @record.budgeted? ? budget_tiers : probability_outcomes
+        outcomes = budget_tiers
         @version = ::Rewards::ModelVersion.new(name: attributes[:name].to_s.strip, status: attributes[:status],
           description: attributes[:description].to_s, outcomes: outcomes, model: @record)
-        if @record.budgeted?
-          @sample_budget = attributes[:budget_rupees].to_s
-          @version.budget_rupees = @sample_budget.presence
-          @sample_population = params[:sample_population].to_s
-          @raw_model = attributes
-          @version.assign_attributes(winning_share: parse_scaled(attributes[:winning_share], 100),
-            coin_share: parse_scaled(attributes[:coin_share], 100), coin_amount: parse_scaled(attributes[:coin_amount], 1))
-        end
+        @sample_budget = attributes[:budget_rupees].to_s
+        @version.budget_rupees = @sample_budget.presence
+        @sample_population = params[:sample_population].to_s
+        @raw_model = attributes
+        @version.assign_attributes(winning_share: parse_scaled(attributes[:winning_share], 100),
+          coin_share: parse_scaled(attributes[:coin_share], 100), coin_amount: parse_scaled(attributes[:coin_amount], 1))
       end
 
       def budget_tiers
@@ -111,20 +99,10 @@ module Admin
         end
       end
 
-      def probability_outcomes
-        @raw_rows.map do |row|
-          kind = row["kind"].presence
-          minimum = parse_units(row["minimum"], kind)
-          maximum = row["maximum"].blank? ? minimum : parse_units(row["maximum"], kind)
-          { "kind" => kind, "category" => row["category"].to_s.strip, "weight" => parse_scaled(row["probability"], 100),
-            "minimum" => kind == "better_luck" ? 0 : minimum, "maximum" => kind == "better_luck" ? 0 : maximum }
-        end
-      end
-
       def save(record)
         @record = record
         prepare_form
-        if record.budgeted? && @version.status == "active" && @sample_budget.blank?
+        if @version.status == "active" && @sample_budget.blank?
           @version.errors.add(:budget_rupees, "is required to publish a model")
           raise ActiveRecord::RecordInvalid, @version
         end
@@ -141,12 +119,6 @@ module Admin
         @form_errors = e.record.errors.full_messages
         @record = ::Rewards::Model.new(distribution: record.distribution) if action_name == "create"
         render :form, status: :unprocessable_entity
-      end
-
-      def parse_units(value, kind)
-        return nil if value.blank?
-
-        parse_scaled(value, kind == "money" ? 100 : 1)
       end
 
       def parse_scaled(value, scale)

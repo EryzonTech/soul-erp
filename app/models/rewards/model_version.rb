@@ -7,10 +7,10 @@ module Rewards
     validates :name, presence: true, length: { maximum: 120 }
     validates :status, inclusion: { in: %w[draft active inactive] }
     validates :description, length: { maximum: 4_000 }
-    validates :winning_share, inclusion: { in: 1..BASIS_POINTS, message: "must be greater than 0% and at most 100%" }, if: :budgeted?
-    validates :coin_share, inclusion: { in: 0..BASIS_POINTS, message: "must be from 0% to 100%" }, if: :budgeted?
+    validates :winning_share, inclusion: { in: 1..BASIS_POINTS, message: "must be greater than 0% and at most 100%" }
+    validates :coin_share, inclusion: { in: 0..BASIS_POINTS, message: "must be from 0% to 100%" }
     validates :coin_amount, inclusion: { in: 1..MAX_REWARD, message: "must be a positive whole number of coins within the reward limit" },
-      if: -> { budgeted? && (coin_share.to_i.positive? || coin_amount.present?) }
+      if: -> { coin_share.to_i.positive? || coin_amount.present? }
     validate :validate_distribution
     validate :validate_budget
 
@@ -27,17 +27,6 @@ module Rewards
       SQL
     }
 
-    def budgeted?
-      model&.budgeted?
-    end
-
-    def draw
-      ticket = SecureRandom.random_number(BASIS_POINTS)
-      outcome = outcomes.find { |row| (ticket -= row.fetch("weight")) < 0 }
-      lower, upper = outcome.values_at("minimum", "maximum")
-      { outcome_type: outcome.fetch("kind"), category: outcome["category"], amount: lower + SecureRandom.random_number(upper - lower + 1) }
-    end
-
     def readonly?
       persisted?
     end
@@ -48,7 +37,7 @@ module Rewards
       raw = budget_rupees_before_type_cast
       return if raw.blank?
 
-      unless budgeted? && raw.to_s.match?(/\A\d{1,19}\z/) && budget_rupees.between?(1, CampaignVersion::MAX_BUDGET_RUPEES)
+      unless raw.to_s.match?(/\A\d{1,19}\z/) && budget_rupees.between?(1, CampaignVersion::MAX_BUDGET_RUPEES)
         errors.add(:budget_rupees, "must be a positive whole-rupee amount")
       end
     end
@@ -58,27 +47,7 @@ module Rewards
         errors.add(:outcomes, "must contain between 1 and 100 rows")
         return
       end
-      return validate_budget_tiers if budgeted?
-
-      total = 0
-      outcomes.each_with_index do |row, index|
-        kind, weight, minimum, maximum, category = row.values_at("kind", "weight", "minimum", "maximum", "category")
-        if weight.is_a?(Integer) && weight.between?(1, BASIS_POINTS)
-          total += weight
-        else
-          errors.add(:outcomes, "row #{index + 1} requires a probability greater than zero")
-        end
-        errors.add(:outcomes, "row #{index + 1} category is too long") if category.to_s.length > 120
-        next if kind.blank? && status == "draft" && minimum.nil? && maximum.nil?
-
-        valid_value = if kind == "better_luck"
-          minimum == 0 && maximum == 0
-        elsif CURRENCIES.include?(kind)
-          minimum.is_a?(Integer) && maximum.is_a?(Integer) && minimum.between?(1, MAX_REWARD) && maximum.between?(minimum, MAX_REWARD)
-        end
-        errors.add(:outcomes, "row #{index + 1} has an invalid type or amount") unless valid_value
-      end
-      errors.add(:outcomes, "must total exactly 100%") unless total == BASIS_POINTS
+      validate_budget_tiers
     end
 
     def validate_budget_tiers

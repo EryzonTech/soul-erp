@@ -5,8 +5,9 @@
   </ul>
 <% end %>
 <% if summary&.key?("days") %>
+  <% total_budget = reward_rupees(summary.fetch("allocated_rupees")) %>
   <div data-budget-allocated="<%= summary.fetch("allocated_rupees") %>">
-    <p class="mb-2"><strong><%= reward_rupees(summary.fetch("allocated_rupees")) %></strong> across <%= pluralize(summary.fetch("days").size, "earning day") %></p>
+    <p class="mb-2"><strong><%= total_budget %></strong> across <%= pluralize(summary.fetch("days").size, "earning day") %></p>
     <div class="reward-table-wrap reward-daily-preview" role="region" aria-label="Daily allocations" tabindex="0">
       <table class="table table-sm align-middle mb-0">
         <thead><tr><th>Date</th><th>Model</th><th>Roster</th><th>Cash winners</th><th>Coin winners</th><th>Budget</th></tr></thead>
@@ -22,6 +23,12 @@
             </tr>
           <% end %>
         </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row" colspan="5">Total budget</th>
+            <td><%= total_budget %></td>
+          </tr>
+        </tfoot>
       </table>
     </div>
   </div>

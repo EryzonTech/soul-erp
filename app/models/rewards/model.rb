@@ -6,15 +6,12 @@ module Rewards
 
     validates :name, presence: true, length: { maximum: 120 }
     validates :status, inclusion: { in: %w[draft active inactive] }
-    validates :distribution, inclusion: { in: %w[probability budgeted] }
+    validates :distribution, inclusion: { in: %w[budgeted] }
+    attribute :distribution, :string, default: "budgeted"
     attr_readonly :distribution
 
     scope :active, -> { where(status: "active") }
     scope :budgeted, -> { where(distribution: "budgeted") }
-
-    def budgeted?
-      distribution == "budgeted"
-    end
 
     def current_version
       versions.order(id: :desc).first

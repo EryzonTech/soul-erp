@@ -1,7 +1,9 @@
+require_relative "../reward_test_support"
 require "application_system_test_case"
 require "minitest/mock"
 
 class ParticipantScratchCardsTest < ApplicationSystemTestCase
+  include RewardTestSupport
   include Warden::Test::Helpers
 
   setup do
@@ -217,11 +219,12 @@ class ParticipantScratchCardsTest < ApplicationSystemTestCase
   end
 
   def publish_campaign(kind, amount, triggers:, assignment_ids: [])
-    model = Rewards::Model.new.save_version!(name: "Browser test model", status: "active", description: "", actor: @admin,
-      outcomes: [ { "kind" => kind, "weight" => 10_000, "minimum" => amount, "maximum" => amount } ])
+    model = cash_model(@admin)
+    assignment_ids = [ reward_assignment(@student, @day).id ] if assignment_ids.empty?
     campaign = Rewards::Campaign.new
     campaign.save_version!({ name: "Browser test card", status: "active", description: "", rules: "", starts_on: @day, ends_on: @day + 1,
       institute_ids: [ @institute.id ], assignment_ids: assignment_ids, model_version_id: model.id, triggers: triggers }, actor: @admin)
+    set_reserved_prize(campaign, @student, kind, amount)
     campaign
   end
 

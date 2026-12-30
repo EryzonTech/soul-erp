@@ -18,7 +18,11 @@
                 <div class="reward-admin-list-item">
                   <span class="reward-admin-icon" aria-hidden="true"><i class="bi bi-calendar-event"></i></span>
                   <div class="reward-admin-identity">
-                    <%= link_to campaign.name, edit_path, class: "reward-admin-name reward-campaign-link" %>
+                    <% if version.retired? %>
+                      <span class="reward-admin-name"><%= campaign.name %></span>
+                    <% else %>
+                      <%= link_to campaign.name, edit_path, class: "reward-admin-name reward-campaign-link" %>
+                    <% end %>
                     <div class="reward-admin-meta">
                       <%= campaign_issuance_badge(campaign, version) %>
                       <% if version.starts_on && version.ends_on %>
@@ -43,8 +47,12 @@
                     aria: { label: "Duplicate #{campaign.name}" }, title: "Duplicate #{campaign.name}" do %>
                     <i class="bi bi-copy" aria-hidden="true"></i>
                   <% end %>
-                  <%= link_to edit_path, class: "btn reward-admin-button reward-admin-edit", aria: { label: "Edit #{campaign.name}" } do %>
-                    Edit<i class="bi bi-arrow-right" aria-hidden="true"></i>
+                  <% if version.retired? %>
+                    <span class="small text-muted">Duplicate to set a budget</span>
+                  <% else %>
+                    <%= link_to edit_path, class: "btn reward-admin-button reward-admin-edit", aria: { label: "Edit #{campaign.name}" } do %>
+                      Edit<i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    <% end %>
                   <% end %>
                 </div>
               </td>

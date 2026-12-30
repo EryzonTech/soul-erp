@@ -1,7 +1,9 @@
+require_relative "../reward_test_support"
 require "test_helper"
 require "minitest/mock"
 
 class ScratchAndWinTest < ActionDispatch::IntegrationTest
+  include RewardTestSupport
   include Devise::Test::IntegrationHelpers
   include ActiveJob::TestHelper
 
@@ -59,68 +61,37 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "master admin can still preview and edit a legacy model and campaign through the portal" do
-    original = Rewards::Model.new.save_version!(name: "Legacy model", status: "active", description: "", actor: @admin,
-      outcomes: [ { "kind" => "better_luck", "weight" => 10_000, "minimum" => 0, "maximum" => 0 } ])
-    model = original.model
+  test "only budgeted models are available to the admin and campaign editor" do
     sign_in @admin
-    get edit_admin_rewards_model_path(model)
+    current = cash_model(@admin)
+    archived = cash_model(@admin, name: "Archived reward")
+    Rewards::Model.where(id: archived.model_id).update_all(distribution: "probability")
+    get admin_rewards_models_path
     assert_response :success
-    assert_select 'nav[aria-label="Reward System"] [aria-current="page"]', count: 1, text: "Reward models"
-    outcomes = { "0" => { kind: "money", category: "Prize", probability: "25", minimum: "120.50" },
-      "1" => { kind: "better_luck", probability: "75" } }
-    form = { name: "Portal model", status: "active", outcomes: outcomes }
-    assert_no_difference "Rewards::Model.count" do
-      post preview_admin_rewards_models_path, params: { editing_id: model.id, expected_version_id: original.id,
-        reward_model: form, population: 1000 }
-    end
-    assert_response :success
-    assert_select "#reward-model-preview h2", text: /Expected results for 1,000/
-    assert_includes response.body, "120.50"
-
-    invalid_form = form.deep_dup
-    invalid_form[:outcomes]["1"][:probability] = "76"
-    assert_no_difference "Rewards::ModelVersion.count" do
-      patch admin_rewards_model_path(model), params: { reward_model: invalid_form, expected_version_id: original.id }
-    end
-    assert_response :unprocessable_entity
-    assert_includes response.body, "100%"
-
-    patch admin_rewards_model_path(model), params: { reward_model: form, expected_version_id: original.id }
-    assert_redirected_to admin_rewards_models_path
-    version = model.reload.current_version
-    assert_equal 12_050, version.outcomes.first["minimum"]
-
+    assert_select "a", text: current.name
+    assert_select "a", text: archived.name, count: 0
     get new_admin_rewards_campaign_path
-    assert_response :success
-    assert_select "button[name='campaign_status'][value='active']", text: "Activate campaign"
-    assert_select "input[type='submit'][value='Save draft']"
-    assert_select "details:not([open]) summary", text: "Advanced settings"
-    assert_select 'input[type=checkbox][name="reward_campaign[institute_ids][]"][value=?]', @institute.id.to_s
-    assert_select "#reward-settings-first_login:not([disabled]):not([hidden])"
-    post admin_rewards_campaigns_path, params: { campaign_status: "active", reward_campaign: {
-      name: "Portal campaign", status: "draft", institute_ids: [ "", @institute.id ],
-      starts_on: @day, ends_on: @day + 7, model_version_id: version.id,
-      triggers: { timed_login: { enabled: "1", limit: "day", time: "10:30" } },
-      calendar: { "1" => version.id }
-    } }
-    assert_redirected_to admin_rewards_root_path
-    campaign = Rewards::Campaign.find_by!(name: "Portal campaign")
-    assert_equal "10:30", campaign.current_version.triggers.fetch("timed_login").fetch("time")
-    assert_equal version.id, campaign.current_version.calendar.fetch("1")
+    assert_select "#reward_campaign_model_version_id option[value='#{archived.id}']", count: 0
+    assert_select "#reward_campaign_model_version_id option[value='#{current.id}']", count: 1
+    assert_select "details summary", text: /Who is eligible/
+  end
+
+  test "retired campaigns retain their cards and copy into a fresh draft without a model" do
+    campaign = make_campaign(triggers: { "first_login" => { "limit" => "day" } })
+    event = Rewards::CaptureEvent.login(@user)
+    RewardEventJob.perform_now(@student.id)
+    card = Rewards::Card.find_by!(event: event, campaign: campaign)
+    Rewards::Model.where(id: card.model_version.model_id).update_all(distribution: "probability")
+    sign_in @admin
     get admin_rewards_root_path
     assert_response :success
-    assert_select ".reward-campaign-link", text: "Portal campaign"
-    assert_select ".reward-campaign-activities", text: "Login at or after the configured time"
-
+    assert_select ".badge", text: "Retired"
     post duplicate_admin_rewards_campaign_path(campaign)
-    assert_response :see_other
-    assert_equal "draft", Rewards::Campaign.find_by!(name: "Copy of Portal campaign").status
-    assert_no_difference "Rewards::Model.count" do
-      post duplicate_admin_rewards_model_path(model)
-      assert_redirected_to admin_rewards_models_path
-    end
-    assert Rewards::Audit.exists?(subject_type: "Rewards::Campaign", subject_id: campaign.id, actor_id: @admin.id)
+    copy = Rewards::Campaign.order(:id).last
+    assert_redirected_to edit_admin_rewards_campaign_path(copy)
+    assert_nil copy.current_version.model_version_id
+    assert_equal "draft", copy.status
+    assert_equal "scratched", Rewards::RevealCard.call(card).status
   end
 
   test "cash model preview is temporary and campaign activation reserves the deduplicated assignment roster" do
@@ -218,6 +189,36 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
     duplicate = Rewards::Campaign.find_by!(name: "Copy of Budgeted campaign")
     assert_equal 127, duplicate.current_version.budget_rupees
     assert_nil duplicate.budget_plan
+  end
+
+  test "custom allocations use the main pool for preview, activation and later status changes" do
+    sign_in @admin
+    assignment, = make_assignment
+    main = cash_model(@admin, budget: 1000)
+    alternate = cash_model(@admin, name: "Special", budget: 600)
+    form = { name: "One pool", institute_ids: [ @institute.id ], assignment_ids: [ assignment.id ],
+      starts_on: @day, ends_on: @day + 2, model_version_id: main.id, daily_schedule: "1",
+      calendar: { "2" => alternate.id }, budget_overrides: { "2" => "600" },
+      triggers: { first_login: { enabled: "1", limit: "day" } } }
+    post preview_admin_rewards_campaigns_path, params: { reward_campaign: form }
+    assert_response :success
+    assert_equal({ "1" => "200", "2" => "600", "3" => "200" }, response.parsed_body.fetch("amounts"))
+    assert_no_difference "Rewards::BudgetPlan.count" do
+      post admin_rewards_campaigns_path, params: { campaign_status: "active", reward_campaign: form.merge(budget_overrides: { "1" => "1001" }) }
+      assert_response :unprocessable_entity
+    end
+    post admin_rewards_campaigns_path, params: { campaign_status: "active", reward_campaign: form }
+    assert_redirected_to admin_rewards_root_path
+    campaign = Rewards::Campaign.find_by!(name: "One pool")
+    version = campaign.current_version
+    assert_equal [ 20000, 60000, 20000 ], campaign.budget_plan.entries.order(:earning_day).pluck(:amount)
+    get edit_admin_rewards_campaign_path(campaign)
+    assert_select "input[type=hidden][name='reward_campaign[budget_overrides][2]'][value='600']", count: 2
+    assert_select ".reward-daily-preview tfoot td", text: "₹1,000"
+    patch admin_rewards_campaign_path(campaign), params: { expected_version_id: version.id,
+      campaign_status: "inactive", reward_campaign: form.merge(daily_budgets: version.daily_budgets) }
+    assert_redirected_to admin_rewards_root_path
+    assert_equal 1000, campaign.reload.current_version.budget_rupees
   end
 
   test "daily campaign preview, validation, activation and frozen edits use the same schedule" do
@@ -512,7 +513,7 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
     campaign = make_campaign(triggers: { "first_login" => { "limit" => "day" } })
     original = campaign.current_version
     attributes = { name: campaign.name, status: "active", starts_on: @day, ends_on: @day + 7,
-      model_version_id: original.model_version_id, institute_ids: [ @institute.id ],
+      budget_rupees: original.budget_rupees, model_version_id: original.model_version_id, daily_schedule: "0", assignment_ids: original.assignment_ids, institute_ids: [ @institute.id ],
       triggers: { first_login: { enabled: "1", limit: "day" } } }
     sign_in @admin
     get edit_admin_rewards_campaign_path(campaign)
@@ -533,10 +534,10 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
   end
 
   test "model preview preserves the expected revision and stale model edits are rejected" do
-    original = Rewards::Model.new.save_version!(name: "Original model", status: "active", description: "", actor: @admin,
-      outcomes: [ { "kind" => "money", "weight" => 10_000, "minimum" => 200, "maximum" => 200 } ])
+    original = cash_model(@admin, name: "Original model")
     model = original.model
-    form = { name: "First update", status: "active", outcomes: { "0" => { kind: "money", minimum: "3", probability: "100" } } }
+    form = { name: "First update", status: "active", budget_rupees: "200", winning_share: "100", coin_share: "0",
+      outcomes: { "0" => { category: "Prize", winner_share: "100", budget_share: "100" } } }
     sign_in @admin
     get edit_admin_rewards_model_path(model)
     assert_select "input[name='expected_version_id'][value='#{original.id}']"
@@ -546,7 +547,7 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
     latest = model.reload.current_version
 
     stale = { expected_version_id: original.id, reward_model: form.merge(name: "Stale update") }
-    patch preview_admin_rewards_models_path, params: stale.merge(editing_id: model.id, population: 100)
+    patch preview_admin_rewards_models_path, params: stale.merge(editing_id: model.id, sample_population: 100)
     assert_response :success
     assert_select "input[name='expected_version_id'][value='#{original.id}']"
 
@@ -710,9 +711,6 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
   end
 
   test "master admin installs missing templates without replacing an edited starter" do
-    starter = Rewards::Model.new(template_code: "A")
-    draft = starter.save_version!(name: "Renamed A", status: "draft", description: "Our prize mix", actor: @admin,
-      outcomes: [ { "kind" => "coins", "weight" => 10_000, "minimum" => 25, "maximum" => 25 } ])
     cash_starter = Rewards::Model.new(template_code: "A", distribution: "budgeted")
     cash_version = cash_starter.save_version!(name: "Edited cash A", status: "active", description: "", actor: @admin,
       winning_share: 3_000, coin_share: 0, outcomes: [ { "category" => "Jackpot", "winner_share" => 100, "budget_share" => 10_000 } ])
@@ -730,9 +728,6 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
       assert_redirected_to admin_rewards_models_path
     end
     assert_equal ("A".."G").to_a, Rewards::Model.budgeted.order(:template_code).pluck(:template_code)
-    assert_equal draft.id, starter.current_version.id
-    assert_equal "Renamed A", starter.reload.name
-    assert_equal cash_version.id, cash_starter.current_version.id
     assert Rewards::Audit.exists?(actor_id: @admin.id, subject_id: Rewards::Model.budgeted.find_by!(template_code: "G").id, subject_type: "Rewards::Model")
     follow_redirect!
     assert_select "button", text: "Install A–G templates", count: 0
@@ -745,7 +740,7 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
     existing = make_campaign(name: "Existing campaign", triggers: { "first_login" => { "limit" => "day" } })
     original = existing.current_version
     attributes = { name: "Additional campaign", status: "draft", starts_on: @day, ends_on: @day + 7,
-      institute_ids: [ @institute.id ], model_version_id: original.model_version_id,
+      institute_ids: [ @institute.id ], assignment_ids: original.assignment_ids, model_version_id: original.model_version_id,
       triggers: { timed_login: { enabled: "1", limit: "day", time: "00:00" } } }
     sign_in @admin
 
@@ -786,8 +781,17 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
     other_institute.update_columns(active: true)
     triggers = { "timed_login" => { "limit" => "day", "time" => "10:30" } }
     campaign = make_campaign(name: "Local earning campaign", rules: "Check in each day.", triggers: triggers, assignment_ids: [ assignment.id ])
+    other_assignment.assignment_participants.create!(participant: @student)
     make_campaign(name: "Unassigned campaign", triggers: triggers, assignment_ids: [ other_assignment.id ])
-    make_campaign(name: "Other institute campaign", triggers: triggers, institute_ids: [ other_institute.id ])
+    other_assignment.assignment_participants.delete_all
+    other = other_institute.assignments.create!(title: "Foreign", start_date: @day, end_date: @day + 7,
+      assignment_type: "individual", active: true)
+    section = other_institute.sections.create!(name: "Foreign roster", code: "FOREIGN", capacity: 20)
+    account = other_institute.users.create!(first_name: "Other", email: "other-rewards@example.com",
+      password: "Local-test-only-123", role: :participant, active: true, section: section)
+    other_student = Participant.create!(user: account, institute: other_institute, section_id: section.id, enrollment_date: @day)
+    other.assignment_participants.create!(participant: other_student)
+    make_campaign(name: "Other institute campaign", triggers: triggers, institute_ids: [ other_institute.id ], assignment_ids: [ other.id ])
     make_campaign(name: "Future campaign", triggers: triggers, starts_on: @day + 1)
     sign_in @user
 
@@ -895,13 +899,15 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
   private
 
   def make_campaign(triggers:, assignment_ids: [], kind: "money", amount: 12_050, **attributes)
-    version = Rewards::Model.new.save_version!(name: "Test model", status: "active", description: "", actor: @admin,
-      outcomes: [ { "kind" => kind, "weight" => 10_000, "minimum" => amount, "maximum" => amount, "category" => "Private award" } ])
+    version = cash_model(@admin, budget: 121)
+    institute = Institute.find(attributes.fetch(:institute_ids, [ @institute.id ]).first)
+    assignment_ids = [ reward_assignment(@student, @day).id ] if assignment_ids.empty? && institute == @institute
     campaign = Rewards::Campaign.new
     defaults = { name: "Scratch test campaign", status: "active", rules: "Earn through eligible activity.", description: "",
       starts_on: @day, ends_on: @day + 7, institute_ids: [ @institute.id ], assignment_ids: assignment_ids,
       model_version_id: version.id, triggers: triggers }
     campaign.save_version!(defaults.merge(attributes), actor: @admin)
+    set_reserved_prize(campaign, @student, kind, amount, category: "Private award")
     campaign
   end
 

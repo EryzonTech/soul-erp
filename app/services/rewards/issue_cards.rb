@@ -47,7 +47,7 @@ module Rewards
       issued = false
       today = ZONE.today
       assignment_scope = { today: today, date: event.assignment_id ? event.source_date : event.occurred_on, assignment_id: event.assignment_id }
-      possible = CampaignVersion.for_institute(event.institute_id).where(status: "active")
+      possible = CampaignVersion.funded.for_institute(event.institute_id).where(status: "active")
         .where("created_at <= ? AND starts_on <= ? AND ends_on >= ?", event.occurred_at, event.occurred_on, event.occurred_on)
       Campaign.active.where(id: possible.select(:campaign_id)).order(:id).lock.each do |campaign|
         check_request_budget!(deadline)
@@ -64,12 +64,9 @@ module Rewards
         next if rules.empty?
 
         model = version.selected_model_version(event.occurred_on)
-        entry = nil
-        if model.budgeted?
-          entry = campaign.budget_plan&.entries&.find_by(participant_id: participant.id,
-            institute_id: event.institute_id, earning_day: version.earning_day(event.occurred_on))
-          next unless entry
-        end
+        entry = campaign.budget_plan&.entries&.find_by(participant_id: participant.id,
+          institute_id: event.institute_id, earning_day: version.earning_day(event.occurred_on))
+        next unless entry
 
         Match.create_or_find_by!(event: event, campaign_version: version) do |match|
           match.institute_id = event.institute_id
@@ -114,11 +111,11 @@ module Rewards
       return if eligible_keys.empty?
 
       expires_at = version.reveal_by&.next_day&.in_time_zone(ZONE)
-      outcome = entry ? entry.card_outcome : model.draw
+      outcome = entry.card_outcome
       card = wallet.cards.create!(event: event, campaign_id: version.campaign_id, campaign_version: version,
         model_version: model, assignment_id: event.assignment_id, assignment_name: event.assignment_name,
         issued_on: event.occurred_on, expires_at: expires_at, trigger_keys: eligible_keys, **outcome)
-      entry.update!(first_card: card) if entry && !entry.first_card_id
+      entry.update!(first_card: card) unless entry.first_card_id
       card
     end
   end

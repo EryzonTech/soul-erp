@@ -1,27 +1,31 @@
 module Rewards
-  # The calendar repeats every 28 days. Only the model order repeats, never its funding.
+  # Custom amounts repeat with their calendar slot. The campaign has one cash
+  # pool, including when a different model supplies a day's prize tiers.
   class ModelBudgetSplit
-    attr_reader :rows, :errors, :total, :amounts
+    attr_reader :errors, :total, :amounts, :fixed_total, :open_days, :base, :extra
 
-    def initialize(version)
-      @rows = []
+    def initialize(version, reserved: nil)
       @errors = []
       @amounts = {}
-      @slots = {}
-      @total = 0
-      return unless version.budgeted?
+      @fixed = {}
+      @positions = {}
+      @total = version.model_version&.budget_rupees
+      @automatic = @total.present?
+      return unless automatic? && version.daily_schedule?
+      return unless version.starts_on && version.ends_on && version.ends_on >= version.starts_on
 
-      @automatic = version.model_version.budget_rupees.present?
-      return unless version.daily_schedule? && version.starts_on && version.ends_on && version.ends_on >= version.starts_on
+      if reserved
+        @total = reserved.budget_rupees
+        @amounts = reserved.daily_budgets
+        return
+      end
 
       duration = (version.ends_on - version.starts_on).to_i + 1
-      groups = (1..[ duration, 28 ].min).group_by { |day| version.selected_model_id(version.starts_on + day - 1) }
-      models = ModelVersion.where(id: groups.keys).index_by(&:id)
-      @automatic ||= models.values.any?(&:budget_rupees)
-      return unless automatic?
-
-      if models.size != groups.size || models.values.any? { |model| model.budget_rupees.nil? }
-        @errors << "Set a model budget for every scheduled model before combining them."
+      slots = (1..[ duration, 28 ].min).to_a
+      ids = slots.map { |slot| version.selected_model_id(version.starts_on + slot - 1) }
+      models = ModelVersion.where(id: ids + [ version.model_version_id ]).index_by(&:id)
+      if ids.any? { |id| !models.key?(id) }
+        @errors << "Choose an available reward model for each day."
         return
       end
       if models.values.map(&:model_id).uniq.size != models.size
@@ -29,19 +33,36 @@ module Rewards
         return
       end
 
-      groups.each do |id, days|
-        model = models.fetch(id)
-        count = days.sum { |day| 1 + (duration - day) / 28 }
-        base, extra = model.budget_rupees.divmod(count)
-        @errors << "#{model.name} needs at least ₹#{count} for #{count} days." if base.zero?
-        @total += model.budget_rupees
-        @rows << { "name" => model.name, "days" => count, "budget" => model.budget_rupees, "base" => base, "extra" => extra }
-        days.each_with_index do |day, index|
-          @slots[day] = [ base, extra, days.size, index ]
-          @amounts[day.to_s] = amount_for(day)
+      @fixed = version.budget_overrides
+      keys = slots.map(&:to_s)
+      if @fixed.any? { |key, value| !keys.include?(key) || !value.is_a?(Integer) || !value.between?(1, CampaignVersion::MAX_BUDGET_RUPEES) }
+        @errors << "Enter positive whole rupees for earning days within the schedule."
+        return
+      end
+
+      @fixed_total = 0
+      @open_days = 0
+      slots.each do |slot|
+        occurrences = 1 + (duration - slot) / 28
+        if @fixed.key?(slot.to_s)
+          @fixed_total += @fixed.fetch(slot.to_s) * occurrences
+        else
+          @positions[slot] = @positions.size
+          @open_days += occurrences
         end
       end
-      @errors << "The combined model budgets exceed the campaign limit." if total > CampaignVersion::MAX_BUDGET_RUPEES
+
+      remaining = total - fixed_total
+      if remaining.negative?
+        @errors << "Fixed amounts exceed the campaign budget by ₹#{-remaining}. Reduce or reset a fixed amount."
+      elsif remaining < open_days
+        @errors << "Reduce custom amounts to leave at least ₹1 for each automatic day."
+      elsif open_days.zero? && remaining.positive?
+        @errors << "Assign the remaining ₹#{remaining} or clear a day to split it automatically."
+      else
+        @base, @extra = open_days.zero? ? [ 0, 0 ] : remaining.divmod(open_days)
+        slots.each { |slot| @amounts[slot.to_s] = amount_for(slot) }
+      end
     end
 
     def automatic?
@@ -50,8 +71,10 @@ module Rewards
 
     def amount_for(day)
       cycle, slot = (day - 1).divmod(28)
-      base, extra, frequency, index = @slots.fetch(slot + 1)
-      base + (cycle * frequency + index < extra ? 1 : 0)
+      @fixed.fetch((slot + 1).to_s) do
+        index = cycle * @positions.size + @positions.fetch(slot + 1)
+        base + (index < extra ? 1 : 0)
+      end
     end
   end
 end

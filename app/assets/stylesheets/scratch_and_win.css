@@ -131,7 +131,7 @@
   overflow-wrap: anywhere;
 }
 .reward-model-tools { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .85rem; margin-top: 1rem; }
-.reward-probability-total {
+.reward-share-total {
   margin: 0;
   padding: .35rem .65rem;
   border-radius: .6rem;
@@ -141,7 +141,7 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-.reward-probability-total[data-complete="true"] { background: #e0f6eb; color: #175637; }
+.reward-share-total[data-complete="true"] { background: #e0f6eb; color: #175637; }
 #reward-model-preview { scroll-margin-top: calc(var(--header-height, 70px) + 1rem); }
 
 @media (max-width: 575px) {
@@ -195,33 +195,8 @@
   border: 1px solid var(--reward-border);
   border-radius: .75rem;
 }
-.reward-calendar-override { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
-.reward-calendar-override > div { flex: 0 1 21rem; min-width: 0; }
-.reward-calendar > summary, .reward-payout-actions > summary, .reward-payout-settings > summary { cursor: pointer; color: var(--reward-accent); font-weight: 600; }
-.reward-calendar > summary + div, .reward-payout-settings > summary + div { border-top: 1px solid var(--reward-border); margin-top: 1rem; padding-top: 1rem; }
-
-.reward-outcome-editor { container-type: inline-size; }
-.reward-outcome-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: end;
-  gap: .7rem;
-  padding: .8rem;
-  margin-bottom: .65rem;
-  min-width: 0;
-  border: 1px solid var(--reward-border);
-  border-radius: .75rem;
-  background: var(--reward-subtle);
-}
-.reward-outcome-fields > * { min-width: 0; }
-.reward-outcome-category, .reward-outcome-kind { grid-column: 1 / -1; }
-.reward-remove-outcome { justify-self: end; }
-@container (min-width: 760px) {
-  .reward-outcome-fields { grid-template-columns: minmax(8rem, 1fr) minmax(11rem, 1.4fr) repeat(3, minmax(6rem, .7fr)) auto; }
-  .reward-outcome-category, .reward-outcome-kind { grid-column: auto; }
-  .reward-remove-outcome { grid-column: -2 / -1; }
-}
-.reward-preview-size { width: min(10rem, 100%); }
+.reward-advanced > summary, .reward-payout-actions > summary, .reward-payout-settings > summary { cursor: pointer; color: var(--reward-accent); font-weight: 600; }
+.reward-advanced > summary + div, .reward-payout-settings > summary + div { border-top: 1px solid var(--reward-border); margin-top: 1rem; padding-top: 1rem; }
 
 .reward-payout-card { padding: clamp(.9rem, 2vw, 1.25rem); }
 .reward-payout-card + .reward-payout-card { border-top: 1px solid var(--reward-border); }
@@ -245,7 +220,6 @@
 
 .reward-budget-preview { font-variant-numeric: tabular-nums; }
 .reward-budget-eligible { color: var(--reward-muted); }
-.reward-campaign-budget-preview { max-width: 46rem; }
 .reward-budget-distribution { display: flex; height: .625rem; overflow: hidden; border-radius: .375rem; }
 .reward-budget-distribution span:nth-child(1), .reward-budget-legend div:nth-child(1) dt::before { background: #235e53; }
 .reward-budget-distribution span:nth-child(2), .reward-budget-legend div:nth-child(2) dt::before { background: #996818; }

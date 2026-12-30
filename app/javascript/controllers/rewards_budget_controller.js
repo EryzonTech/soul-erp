@@ -2,14 +2,16 @@ import { Controller } from "@hotwired/stimulus"
 
 export default class extends Controller {
   static targets = ["tiers", "template", "add", "share", "total", "coinShare", "coinField",
-    "sampleBudget", "samplePopulation", "preview", "previewPanel", "manualPreview", "population", "selectedModel", "budgetField", "calendar",
-    "scheduleOption", "daily", "schedule", "week", "day", "scheduleTotal", "budgetHint", "split"]
+    "sampleBudget", "samplePopulation", "preview", "previewPanel", "manualPreview", "population", "selectedModel", "budgetField",
+    "scheduleOption", "dateHint", "manualHint", "autoHint", "daily", "schedule", "week", "day", "scheduleTotal", "budgetHint", "split"]
   static values = { url: String, campaign: Boolean, locked: Boolean }
 
   connect() {
     this.nextIndex = this.hasTiersTarget ? this.tiersTarget.children.length : 0
     if (this.hasManualPreviewTarget) this.manualPreviewTarget.hidden = true
+    this.mainModel = this.hasSelectedModelTarget ? this.selectedModelTarget.value : ""
     this.syncFields()
+    if (this.campaignValue && !this.lockedValue && this.dailyTarget.checked) this.queuePreview()
   }
 
   disconnect() {
@@ -17,10 +19,56 @@ export default class extends Controller {
     this.request?.abort()
   }
 
-  changed({ target }) {
+  changed({ target, type }) {
     if (this.lockedValue || !target.matches("[data-budget-input], [data-reward-options-item], [data-reward-options-select-all]")) return
 
+    if (this.campaignValue) {
+      const cell = target.closest(".reward-schedule-day")
+      if (cell && target.type === "number") {
+        // Save the draft value for submission, but defer redistribution until focus leaves.
+        cell.querySelector("input[data-fixed]").value = target.value
+        delete target.dataset.pendingAmount
+        target.dataset.edited = "true"
+        return
+      }
+      if (target === this.selectedModelTarget) {
+        this.dayTargets.forEach(day => {
+          const select = day.querySelector("select")
+          if (!select.value || select.value === this.mainModel) {
+            select.value = target.value
+          }
+        })
+        this.mainModel = target.value
+      }
+    }
+    if (type === "change" && target.type === "number") return
     this.syncFields()
+    this.queuePreview()
+  }
+
+  finishDay({ target }) {
+    if (this.lockedValue || target.type !== "number") return
+
+    if (!target.dataset.edited && target.value) {
+      // A previous day's calculation may have finished while this field had focus.
+      if (target.dataset.pendingAmount !== undefined) target.value = target.dataset.pendingAmount
+      delete target.dataset.pendingAmount
+      return
+    }
+
+    delete target.dataset.edited
+    delete target.dataset.pendingAmount
+    target.closest(".reward-schedule-day").querySelector("input[data-fixed]").value = target.value
+    this.syncSchedule()
+    this.queuePreview()
+  }
+
+  resetDay({ currentTarget }) {
+    const day = currentTarget.closest(".reward-schedule-day")
+    day.querySelector("input[data-fixed]").value = ""
+    day.querySelector("input[type=number]").value = ""
+    day.querySelector("select").focus()
+    this.syncSchedule()
     this.queuePreview()
   }
 
@@ -80,24 +128,22 @@ export default class extends Controller {
 
   syncFields() {
     if (this.campaignValue) {
-      const budgeted = this.selectedModelTarget.selectedOptions[0]?.dataset.budgeted === "true"
+      const budgeted = !!this.selectedModelTarget.value
       this.scheduleOptionTarget.hidden = !budgeted
       this.dailyTarget.disabled = this.lockedValue || !budgeted
       const daily = budgeted && this.dailyTarget.checked
       const amount = this.selectedModelTarget.selectedOptions[0]?.dataset.modelBudget
       const budget = this.budgetFieldTarget.querySelector("input")
-      if (amount) budget.value = amount
-      else if (budget.readOnly) budget.value = ""
+      if (amount && !this.lockedValue) budget.value = amount
+      else if (!this.lockedValue && budget.readOnly) budget.value = ""
       budget.readOnly = !!amount
       this.budgetHintTarget.textContent = amount ? "Set by the selected model." : "This version has no saved model budget."
       this.scheduleTarget.hidden = !daily
       this.scheduleTarget.disabled = this.lockedValue || !daily
       if (daily) this.syncSchedule()
-      this.budgetFieldTarget.hidden = !budgeted || daily
+      this.budgetFieldTarget.hidden = !budgeted
       this.budgetFieldTarget.querySelector("input").disabled = this.lockedValue || !budgeted || daily
       this.previewPanelTarget.hidden = !budgeted
-      this.calendarTarget.hidden = budgeted
-      this.calendarTarget.disabled = budgeted
       return
     }
 
@@ -123,20 +169,34 @@ export default class extends Controller {
     const duration = (end - start) / dayMs + 1
     const dated = duration > 0
     const format = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })
-    const automatic = !!this.selectedModelTarget.selectedOptions[0]?.dataset.modelBudget ||
-      this.dayTargets.some((cell, index) => (!dated || index < duration) && cell.querySelector("select").selectedOptions[0]?.dataset.modelBudget)
-    this.automatic = automatic
+    this.automatic = !!this.selectedModelTarget.selectedOptions[0]?.dataset.modelBudget
     let total = 0
     let missing = 0
 
-    this.weekTargets.forEach((week, index) => { week.hidden = dated && index * 7 >= duration })
+    if (!this.lockedValue) {
+      this.manualHintTarget.hidden = this.automatic
+      this.autoHintTarget.hidden = !this.automatic
+    }
+    this.dateHintTarget.hidden = dated
+    this.scheduleTarget.querySelector('[data-week="all"]')?.toggleAttribute("hidden", !dated || duration <= 7)
+    this.weekTargets.forEach((week, index) => { week.hidden = !dated || index * 7 >= duration })
     this.dayTargets.forEach((cell, index) => {
-      cell.hidden = dated && index >= duration
-      const input = cell.querySelector("input")
+      cell.hidden = !dated || index >= duration
+      const input = cell.querySelector("input[type=number]")
       const select = cell.querySelector("select")
-      if (input.readOnly && !automatic) input.value = ""
-      input.readOnly = automatic
+      const fixed = cell.querySelector("input[data-fixed]")
+      if (!select.value) select.value = this.selectedModelTarget.value
+      if (this.automatic && fixed.disabled && !cell.hidden && !fixed.value && !this.lockedValue) {
+        input.value = ""
+      }
       input.disabled = select.disabled = cell.hidden
+      fixed.disabled = cell.hidden || !this.automatic
+      const custom = this.automatic && !!fixed.value
+      cell.dataset.fixed = String(custom)
+      if (!this.lockedValue) {
+        cell.querySelector(".reward-day-mode").textContent = custom ? "Fixed" : (this.automatic ? "Auto" : "Manual")
+      }
+      cell.querySelector("button").hidden = this.lockedValue || !custom
       if (cell.hidden) return
 
       cell.querySelector("strong").textContent = Number.isFinite(start) ? format.format(start + index * dayMs) : `Day ${index + 1}`
@@ -144,9 +204,8 @@ export default class extends Controller {
       if (input.valueAsNumber > 0 && input.validity.valid) total += input.valueAsNumber * occurrences
       else missing += occurrences
     })
-    if (automatic) {
-      this.scheduleTotalTarget.textContent = this.splitTarget.dataset.total ||
-        "Select earning dates to split each model budget."
+    if (this.automatic) {
+      this.scheduleTotalTarget.textContent = dated ? (this.splitTarget.dataset.total || "") : ""
       return
     }
     this.splitTarget.textContent = ""
@@ -162,7 +221,9 @@ export default class extends Controller {
       if (cell.hidden || index < 7 || (week !== "all" && Math.floor(index / 7) !== Number(week))) return
 
       const source = cells[week === "all" ? index % 7 : index - 7]
-      for (const field of ["select", "input"]) cell.querySelector(field).value = source.querySelector(field).value
+      for (const field of ["select", "input[data-fixed]", "input[type=number]"]) {
+        cell.querySelector(field).value = source.querySelector(field).value
+      }
     })
     this.syncSchedule()
     this.queuePreview()
@@ -171,10 +232,9 @@ export default class extends Controller {
   queuePreview() {
     this.request?.abort()
     clearTimeout(this.timer)
-    if (this.campaignValue && this.dailyTarget.checked && this.automatic) {
-      this.scheduleTotalTarget.textContent = "Calculating model budgets…"
-      this.splitTarget.textContent = ""
-      this.dayTargets.forEach(cell => { cell.querySelector("input").value = "" })
+    if (this.campaignValue && this.dailyTarget.checked && this.automatic && this.dateHintTarget.hidden) {
+      this.scheduleTotalTarget.textContent = "Updating daily amounts…"
+      this.splitTarget.setAttribute("aria-busy", "true")
     }
     this.previewTarget.setAttribute("aria-busy", "true")
     this.timer = setTimeout(() => this.refresh(), 220)
@@ -198,8 +258,15 @@ export default class extends Controller {
         const { population, html, amounts, total, split } = await response.json()
         if (request.signal.aborted) return
 
-        if (!this.scheduleTarget.hidden && this.automatic) {
-          this.dayTargets.forEach((cell, index) => { cell.querySelector("input").value = amounts[index + 1] || "" })
+        if (!this.scheduleTarget.hidden && this.automatic && this.dateHintTarget.hidden) {
+          this.dayTargets.forEach((cell, index) => {
+            const input = cell.querySelector("input[type=number]")
+            if (cell.querySelector("input[data-fixed]").value || input.dataset.edited) return
+
+            const amount = amounts[index + 1] || ""
+            if (input === document.activeElement) input.dataset.pendingAmount = amount
+            else input.value = amount
+          })
           this.splitTarget.innerHTML = split
           this.scheduleTotalTarget.textContent = total ? `₹${BigInt(total).toLocaleString("en-IN")} total across all earning days` :
             "Check the dates and model budgets."
@@ -220,7 +287,10 @@ export default class extends Controller {
       this.previewTarget.textContent = "The preview could not load. Change a value to try again."
       if (this.hasManualPreviewTarget) this.manualPreviewTarget.hidden = false
     } finally {
-      if (!request.signal.aborted) this.previewTarget.removeAttribute("aria-busy")
+      if (!request.signal.aborted) {
+        this.previewTarget.removeAttribute("aria-busy")
+        if (this.hasSplitTarget) this.splitTarget.removeAttribute("aria-busy")
+      }
     }
   }
 }

@@ -30,11 +30,24 @@ module Rewards
       b = model(701)
       campaign = Campaign.new
       version = campaign.save_version!(@config.merge(ends_on: @first + 30, calendar: { "2" => b.id }), actor: @admin)
-      assert_equal 1701, version.budget_rupees
+      assert_equal 1000, version.budget_rupees
       days = campaign.budget_plan.summary.fetch("days")
-      assert_equal [ 351, 350 ], days.values_at(1, 29).pluck("allocated_rupees")
-      assert_equal 1000, days.select { |d| d["model_version_id"] == @a.id }.sum { |d| d["allocated_rupees"] }
-      assert_equal 170100, campaign.budget_plan.entries.sum(:amount)
+      assert_equal [ 33, 32 ], days.values_at(1, 29).pluck("allocated_rupees")
+      assert_equal 935, days.select { |d| d["model_version_id"] == @a.id }.sum { |d| d["allocated_rupees"] }
+      assert_equal 100000, campaign.budget_plan.entries.sum(:amount)
+    end
+
+    test "the 14 day preview reconciles with all reserved amounts including remainder rupees" do
+      main = model(967)
+      alternate = model(100)
+      campaign = Campaign.new
+      version = campaign.save_version!(@config.merge(ends_on: @first + 13, model_version_id: main.id,
+        calendar: { "14" => alternate.id }, budget_overrides: { "14" => 100 }), actor: @admin)
+      amounts = [ 67 ] * 9 + [ 66 ] * 4 + [ 100 ]
+      assert_equal amounts, campaign.budget_plan.summary.fetch("days").pluck("allocated_rupees")
+      assert_equal amounts.map { |amount| amount * 100 }, campaign.budget_plan.entries.order(:earning_day).pluck(:amount)
+      assert_equal 967, campaign.budget_plan.summary.fetch("allocated_rupees")
+      assert_equal 967, version.budget_rupees
     end
 
     test "a second version cannot multiply a model budget and underfunding cannot reserve a plan" do
@@ -56,6 +69,24 @@ module Rewards
       revised = campaign.save_version!(attrs.merge("name" => "Updated"), actor: @admin, expected_version_id: original.id)
       assert_equal 1000, revised.budget_rupees
       assert_equal 2, campaign.budget_plan.entries.count
+    end
+
+    test "custom budgets repeat by calendar slot and the other dates share one pool" do
+      special = model(600)
+      campaign = Campaign.new
+      version = campaign.save_version!(@config.merge(ends_on: @first + 30, calendar: { "2" => special.id },
+        budget_overrides: { "2" => 210 }), actor: @admin)
+      assert_equal 1000, version.budget_rupees
+      assert_equal [ 20, 210, 20, 210 ], campaign.budget_plan.summary.fetch("days").values_at(0, 1, 28, 29).pluck("allocated_rupees")
+      assert_equal 100000, campaign.budget_plan.entries.sum(:amount)
+    end
+
+    test "custom amounts cannot overdraw or leave an unassigned balance" do
+      [ { "1" => 1000 }, { "1" => 12, "2" => 600 }, { "1" => -1 }, { "3" => 20 } ].each do |amounts|
+        assert_raises(ActiveRecord::RecordInvalid) do
+          Campaign.new.save_version!(@config.merge(budget_overrides: amounts), actor: @admin)
+        end
+      end
     end
 
     private

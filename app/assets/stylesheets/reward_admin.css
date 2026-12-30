@@ -84,8 +84,6 @@
   color: var(--reward-accent);
 }
 
-.reward-admin-icon-probability { background: #eef1f6; color: #526078; }
-
 .reward-model-presets {
   display: flex;
   flex-wrap: wrap;
@@ -260,12 +258,6 @@
   }
 }
 
-@media (min-width: 1200px) {
-  .reward-admin-editor { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
-  .reward-admin-editor .reward-budget-preview-panel { position: sticky; top: calc(var(--header-height, 70px) + 1rem); }
-  .reward-model-preview-link { display: none; }
-}
-
 @media (max-width: 440px) {
   .reward-admin-list-item { gap: .5rem; }
   .reward-admin-list-item .reward-admin-icon { width: 1.85rem; height: 1.85rem; }
@@ -357,25 +349,85 @@
 .reward-payout-operator i { margin-inline-end: .2rem; color: var(--reward-accent); }
 
 @media (min-width: 1200px) {
-  #reward-campaign-distribution { position: sticky; top: calc(var(--header-height, 70px) + 1rem); }
   .reward-payout-columns:has(> section + section) { grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); }
 }
 
 .reward-schedule { min-width: 0; }
+.reward-schedule [aria-busy="true"] { opacity: .6; }
+.reward-day-reset[hidden], .reward-schedule-day[hidden], .reward-schedule[hidden] { display: none; }
 .reward-schedule-week { border-top: 1px solid var(--reward-border); margin-top: 1rem; padding-top: 1rem; }
-.reward-schedule-grid { display: grid; gap: .65rem; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.reward-schedule-day { min-width: 0; display: grid; gap: .4rem; grid-template-columns: minmax(0, 1fr); }
-.reward-schedule-day strong { color: var(--reward-accent); }
-.reward-schedule-day .input-group-text { background: var(--reward-subtle); }
-.reward-schedule-day .form-control { padding-inline: .35rem; }
-.reward-daily-preview { max-height: 24rem; overflow: auto; font-size: .85rem; }
-.reward-daily-preview thead { position: sticky; top: 0; }
-.reward-daily-preview tbody th { white-space: nowrap; }
-@media (max-width: 1100px) {
-  .reward-schedule-grid { grid-template-columns: minmax(0, 1fr); }
-  .reward-schedule-day { grid-template-columns: 6rem minmax(0, 1fr) minmax(6rem, .6fr); align-items: center; }
+.reward-schedule-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+  gap: .75rem;
 }
-@media (max-width: 480px) {
-  .reward-schedule-day { grid-template-columns: minmax(0, 1fr) 7rem; }
+.reward-schedule-day {
+  position: relative;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  padding: .8rem;
+  gap: .55rem;
+  background: var(--reward-subtle);
+  border: 1px solid var(--reward-border);
+  border-radius: .85rem;
+}
+.reward-schedule-day strong, .reward-eligibility summary { color: var(--reward-accent); }
+.reward-schedule-day .form-select, .reward-schedule-day .input-group { min-width: 0; }
+.reward-schedule-day .form-control { font-weight: 650; font-variant-numeric: tabular-nums; }
+.reward-schedule-day[data-fixed="true"] { border-color: var(--reward-accent); background: #f6f3ff; }
+.reward-schedule-day:focus-within { box-shadow: 0 0 0 3px #673eca20; }
+.reward-day-mode {
+  position: absolute;
+  inset: .8rem .7rem auto auto;
+  color: var(--reward-muted);
+  font-size: .72rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+}
+.reward-schedule-day[data-fixed="true"] .reward-day-mode { color: var(--reward-accent); }
+.reward-day-reset { background: transparent; color: var(--reward-accent); padding: .2rem; border: 0; font-size: .82rem; font-weight: 600; }
+.reward-eligibility { margin-top: .5rem; font-size: .875rem; }
+.reward-eligibility summary { cursor: pointer; font-weight: 600; list-style: none; width: fit-content; padding-block: .4rem; }
+.reward-eligibility summary::-webkit-details-marker { display: none; }
+.reward-eligibility ul { padding: .9rem 1rem .9rem 2rem; background: var(--reward-subtle); border-radius: .75rem; }
+.reward-eligibility li + li { margin-top: .35rem; }
+.reward-allocation { display: flex; gap: .85rem 2rem; flex-wrap: wrap; padding: 1rem; background: var(--reward-subtle); border-radius: .8rem; margin-top: .875rem; }
+.reward-allocation span { display: grid; gap: .15rem; font-size: .82rem; }
+.reward-allocation strong { font-size: 1.1rem; font-variant-numeric: tabular-nums; color: var(--reward-accent); }
+.reward-schedule { margin-top: 1rem; }
+.reward-campaign-budget-preview { margin-top: 1.25rem; border-top: 1px solid var(--reward-border); padding-top: .25rem; }
+.reward-daily-preview { max-height: 24rem; overflow: auto; font-size: .85rem; }
+.reward-daily-preview thead { position: sticky; top: 0; z-index: 2; }
+.reward-daily-preview :is(th, td):last-child {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.reward-daily-preview tfoot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+}
+.reward-daily-preview tfoot :is(th, td) {
+  border-top: 2px solid var(--reward-border);
+  background: var(--reward-subtle);
+  color: var(--reward-accent);
+  font-size: .95rem;
+  font-weight: 700;
+}
+@media (max-width: 600px) {
+  .reward-daily-preview tfoot th { position: sticky; left: 0; }
+  .reward-daily-preview tfoot td { position: sticky; right: 0; }
+}
+.reward-daily-preview tbody th { white-space: nowrap; }
+
+@media (max-width: 600px) {
+  .reward-schedule-grid { grid-template-columns: minmax(0, 1fr); }
+  .reward-schedule-day { grid-template-columns: minmax(0, 1fr) minmax(6rem, 36%); align-items: center; }
   .reward-schedule-day strong { grid-column: 1 / -1; }
+  .reward-day-reset { grid-column: 2; }
+  .reward-schedule-day :is(.form-select, .form-control) { min-height: 2.75rem; font-size: 1rem; }
+  .reward-schedule-week > div:first-child { flex-wrap: wrap; }
 }

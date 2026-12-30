@@ -38,6 +38,7 @@ module RewardsHelper
   end
 
   def campaign_issuance_badge(campaign, version)
+    return reward_status_badge("retired") if version.retired?
     return reward_status_badge("paused") if campaign.status == "inactive"
     return reward_status_badge(campaign.status) unless campaign.status == "active"
 

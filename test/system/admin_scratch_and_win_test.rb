@@ -1,6 +1,8 @@
+require_relative "../reward_test_support"
 require "application_system_test_case"
 
 class AdminScratchAndWinTest < ApplicationSystemTestCase
+  include RewardTestSupport
   include Warden::Test::Helpers
 
   setup do
@@ -34,9 +36,7 @@ class AdminScratchAndWinTest < ApplicationSystemTestCase
     assert_selector "tr", text: /New browser campaign.*Draft/m
   end
 
-  test "campaign editor adds and removes earning activities and calendar overrides on mobile" do
-    model = Rewards::Model.new.save_version!(name: "Calendar reward", status: "active", description: "", actor: users(:master_admin),
-      outcomes: [ { "kind" => "better_luck", "weight" => 10_000, "minimum" => 0, "maximum" => 0 } ])
+  test "campaign editor adds and removes earning activities and checks eligibility on mobile" do
     page.current_window.resize_to(420, 850)
     visit new_admin_rewards_campaign_path
     fill_in "Campaign name", with: "Calendar browser campaign"
@@ -48,23 +48,63 @@ class AdminScratchAndWinTest < ApplicationSystemTestCase
     assert_no_selector "#reward-settings-first_login"
 
     find("summary", text: "Advanced settings").click
-    assert_no_field "Day 28"
-    select "Day 28", from: "Add calendar override"
-    select "Calendar reward · version #{model.id}", from: "Day 28"
-    select "Day 1", from: "Add calendar override"
-    find("button[aria-label='Remove day 1 override']").click
-    assert_no_field "Day 1", exact: true
+    assert_no_field "Add calendar override"
+    find("summary", text: "Who is eligible?").click
+    assert_text "Each person counts once"
     click_button "Save draft"
     assert_current_path admin_rewards_root_path
 
     campaign = Rewards::Campaign.find_by!(name: "Calendar browser campaign")
-    assert_equal({ "28" => model.id }, campaign.current_version.calendar)
     assert_equal [ "attendance" ], campaign.current_version.triggers.keys
     click_link campaign.name
     within("#reward-settings-attendance") { assert_field "How often", with: "campaign" }
     find("summary", text: "Advanced settings").click
-    assert_field "Day 28", with: model.id.to_s
-    assert_no_field "Day 1", exact: true
+  end
+
+  test "clearing an automatic or fixed budget leaves it blank until blur and the final row reconciles" do
+    institute = institutes(:two)
+    institute.update_columns(active: true)
+    day = Rewards::ZONE.today
+    assignment = reward_assignment(participants(:two), day)
+    model = cash_model(users(:master_admin), name: "Fourteen days", budget: 967)
+    visit new_admin_rewards_campaign_path
+    check institute.name
+    check assignment.title
+    fill_in "First day to earn", with: day
+    fill_in "Last day to earn", with: day + 13
+    select "Fourteen days · version #{model.id}", from: "Reward model"
+    check "Set a model and budget for each day"
+    assert_selector ".reward-daily-preview tbody tr", count: 14
+    assert_selector ".reward-daily-preview tfoot th", text: "Total budget"
+    assert_selector ".reward-daily-preview tfoot td", text: "₹967"
+
+    field = find_field("reward_campaign_daily_budgets_14")
+    field.click
+    field.send_keys(:end, :backspace, :backspace)
+    assert page.evaluate_script("document.activeElement === arguments[0]", field)
+    assert_selector "[data-rewards-budget-target=preview]:not([aria-busy=true])"
+    assert_equal "", field.value
+    field.send_keys("1")
+    assert_field "reward_campaign_daily_budgets_13", with: "69"
+    field.send_keys("00")
+    next_field = find_field("reward_campaign_daily_budgets_13")
+    next_field.click
+    assert_field "reward_campaign_daily_budgets_12", with: "66"
+    assert_equal "69", next_field.value
+    next_field.send_keys(:tab)
+    assert_field "reward_campaign_daily_budgets_13", with: "66"
+    assert_selector ".reward-daily-preview tbody tr:last-child td:last-child", text: "₹100"
+    assert_selector ".reward-daily-preview tfoot td", text: "₹967"
+    assert_equal 967, all(".reward-daily-preview tbody tr td:last-child").sum { |td| td.text.delete("₹,").to_i }
+
+    field.click
+    field.send_keys(:end, :backspace, :backspace, :backspace)
+    assert page.evaluate_script("document.activeElement === arguments[0]", field)
+    assert_selector "[data-rewards-budget-target=preview]:not([aria-busy=true])"
+    assert_equal "", field.value
+    field.send_keys(:tab)
+    assert_field "reward_campaign_daily_budgets_14", with: "69"
+    assert_no_selector ".reward-schedule-day[data-fixed=true]"
   end
 
   test "model budgets automatically split on every schedule change" do
@@ -80,21 +120,35 @@ class AdminScratchAndWinTest < ApplicationSystemTestCase
     select "Pool 1000 · version #{a.id}", from: "Reward model"
     assert_field "Total cash budget (₹)", with: "1000", readonly: true
     check "Set a model and budget for each day"
-    [ 1, 2 ].each { |day| assert_field "reward_campaign_daily_budgets_#{day}", with: "500", readonly: true }
+    [ 1, 2 ].each { |day| assert_field "reward_campaign_daily_budgets_#{day}", with: "500", readonly: false }
     fill_in "Last day to earn", with: Rewards::ZONE.today + 2
     assert_field "reward_campaign_daily_budgets_1", with: "334"
+    assert_field "schedule-model-1", with: a.id.to_s
     select "Pool 600 · version #{b.id}", from: "schedule-model-2"
-    assert_field "reward_campaign_daily_budgets_1", with: "500"
-    assert_field "reward_campaign_daily_budgets_2", with: "600"
-    assert_field "reward_campaign_daily_budgets_3", with: "500"
-    assert_text "₹1,600 total"
-    fill_in "Last day to earn", with: Rewards::ZONE.today + 27
-    click_button "Copy week 1 to all weeks"
-    assert_field "reward_campaign_daily_budgets_9", with: "150"
-    assert_field "reward_campaign_daily_budgets_1", with: "42"
+    fill_in "reward_campaign_daily_budgets_2", with: "600"
+    find_field("reward_campaign_daily_budgets_2").send_keys(:tab)
+    assert_field "reward_campaign_daily_budgets_1", with: "200"
+    assert_field "reward_campaign_daily_budgets_3", with: "200"
+    assert_text "₹1,000 total"
+    find("button[aria-label='Reset day 2 budget']").click
+    assert_no_selector ".reward-schedule-day[data-fixed=true]"
+    assert_field "reward_campaign_daily_budgets_1", with: "334"
+    fill_in "reward_campaign_daily_budgets_2", with: "600"
+    find_field("reward_campaign_daily_budgets_2").send_keys(:tab)
+    assert_field "reward_campaign_daily_budgets_1", with: "200"
     click_button "Save draft"
     assert_current_path admin_rewards_root_path
-    assert_equal 1600, Rewards::Campaign.find_by!(name: "Auto distribution").current_version.budget_rupees
+    campaign = Rewards::Campaign.find_by!(name: "Auto distribution")
+    assert_equal 1000, campaign.current_version.budget_rupees
+    assert_equal({ "2" => 600 }, campaign.current_version.budget_overrides)
+    page.current_window.resize_to(390, 820)
+    visit edit_admin_rewards_campaign_path(campaign)
+    assert_field "schedule-model-2", with: b.id.to_s
+    assert_selector ".reward-schedule-day[data-fixed=true]", count: 1
+    assert_selector ".reward-schedule-day[data-fixed=false]", count: 2
+    assert_field "reward_campaign_daily_budgets_2", with: "600"
+    assert_field "reward_campaign_daily_budgets_3", with: "200"
+    assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth")
   end
 
   test "daily editor copies a week and keeps later changes independent" do
@@ -111,26 +165,15 @@ class AdminScratchAndWinTest < ApplicationSystemTestCase
     click_button "Copy week 1 to all weeks"
     assert_field "schedule-model-8", with: special.id.to_s
     assert_field "reward_campaign_daily_budgets_28", with: "700"
-    select "Default", from: "schedule-model-8"
+    select "A · version #{base.id}", from: "schedule-model-8"
     fill_in "reward_campaign_daily_budgets_8", with: "200"
+    find_field("reward_campaign_daily_budgets_8").send_keys(:tab)
     assert_text "₹11,300 across 28 days"
     click_button "Save draft"
     assert_current_path admin_rewards_root_path
     version = Rewards::Campaign.find_by!(name: "Four weeks").current_version
     assert_equal 11300, version.budget_rupees
     assert_equal [ special.id, base.id, special.id ], [ 0, 7, 14 ].map { |offset| version.selected_model_id(version.starts_on + offset) }
-  end
-
-  test "existing probability model editor still totals probabilities as values change" do
-    version = Rewards::Model.new.save_version!(name: "Existing probability model", status: "active", description: "",
-      actor: users(:master_admin), outcomes: [ { "kind" => "better_luck", "weight" => 10_000, "minimum" => 0, "maximum" => 0 } ])
-    visit edit_admin_rewards_model_path(version.model)
-    assert_selector ".reward-probability-total[data-complete='true']", text: "100% of 100%"
-    fill_in "Probability (%)", with: "75"
-    assert_selector ".reward-probability-total[data-complete='false']", text: "75% of 100%"
-    click_button "Add outcome"
-    find_all("[data-rewards-model-target='probability']").last.set("25")
-    assert_selector ".reward-probability-total[data-complete='true']", text: "100% of 100%"
   end
 
   test "cash model preview recalculates sample payouts and coin coverage on desktop and mobile" do
@@ -318,10 +361,10 @@ class AdminScratchAndWinTest < ApplicationSystemTestCase
     institute.update_columns(active: true)
     day = Rewards::ZONE.today
     admin = users(:master_admin)
-    model = Rewards::Model.new.save_version!(name: "Starter reward", status: "active", description: "", actor: admin,
-      outcomes: [ { "kind" => "better_luck", "weight" => 10_000, "minimum" => 0, "maximum" => 0 } ])
+    model = cash_model(admin, name: "Starter reward")
+    assignment = reward_assignment(participants(:two), day)
     Rewards::Campaign.new.save_version!({ name: "Existing starter campaign", status: "active", description: "", rules: "",
-      starts_on: day, ends_on: day, institute_ids: [ institute.id ], model_version_id: model.id,
+      starts_on: day, ends_on: day, institute_ids: [ institute.id ], assignment_ids: [ assignment.id ], model_version_id: model.id,
       triggers: { "first_login" => { "limit" => "day" } } }, actor: admin)
 
     visit new_admin_rewards_campaign_path
@@ -330,6 +373,7 @@ class AdminScratchAndWinTest < ApplicationSystemTestCase
     assert_selector ".reward-campaign-summary", text: "Participants at #{institute.name} can earn one card per day when they sign in for the first time that day."
     fill_in "First day to earn", with: day
     fill_in "Last day to earn", with: day
+    check assignment.title
     select "Starter reward · version #{model.id}", from: "Reward model"
     click_button "Activate campaign"
     assert_selector "[role=alert] li", text: "Existing starter campaign"
@@ -367,10 +411,10 @@ class AdminScratchAndWinTest < ApplicationSystemTestCase
     participant = participants(:two)
     participant.institute.update_columns(active: true)
     day = Rewards::ZONE.today
-    model = Rewards::Model.new.save_version!(name: "Payout browser model", status: "active", description: "", actor: admin,
-      outcomes: [ { "kind" => "money", "weight" => 10_000, "minimum" => 15_000, "maximum" => 15_000 } ])
+    model = cash_model(admin)
+    assignment = reward_assignment(participant, day)
     Rewards::Campaign.new.save_version!({ name: "Payout browser campaign", status: "active", description: "", rules: "", starts_on: day, ends_on: day,
-      institute_ids: [ participant.institute_id ], model_version_id: model.id, triggers: { "first_login" => { "limit" => "day" } } }, actor: admin)
+      institute_ids: [ participant.institute_id ], assignment_ids: [ assignment.id ], model_version_id: model.id, triggers: { "first_login" => { "limit" => "day" } } }, actor: admin)
     event = Rewards::CaptureEvent.login(participant.user)
     RewardEventJob.perform_now(participant.id)
     card = Rewards::RevealCard.call(Rewards::Card.find_by!(event: event))
