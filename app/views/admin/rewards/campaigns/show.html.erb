@@ -1,0 +1,189 @@
+<%= render layout: "rewards/page", locals: {
+  title: @campaign.name,
+  description: @version.retired? ? "Read-only view of a retired campaign." : "Campaign details and configuration.",
+  admin_navigation: true
+} do %>
+  <div class="reward-flow">
+    <% if @version.retired? %>
+      <div class="alert alert-secondary d-flex flex-wrap align-items-center justify-content-between gap-2 mb-0" role="note">
+        <span><i class="bi bi-archive me-1" aria-hidden="true"></i>This campaign is <strong>retired</strong> and can no longer be edited. Duplicate it to create a new draft with a current model and budget.</span>
+        <%= button_to duplicate_admin_rewards_campaign_path(@campaign), class: "btn btn-sm btn-primary rounded-3" do %>
+          <i class="bi bi-copy me-1" aria-hidden="true"></i>Duplicate campaign
+        <% end %>
+      </div>
+    <% end %>
+
+    <section class="reward-panel" aria-labelledby="campaign-overview-heading">
+      <header class="reward-panel-heading">
+        <h2 id="campaign-overview-heading" class="h5 fw-semibold mb-0">Overview</h2>
+        <%= campaign_issuance_badge(@campaign, @version) %>
+      </header>
+      <div class="reward-panel-body">
+        <dl class="row g-3 mb-0">
+          <div class="col-sm-6 col-md-3">
+            <dt class="small text-muted fw-semibold">Earning window</dt>
+            <dd class="mb-0 mt-1">
+              <% if @version.starts_on && @version.ends_on %>
+                <%= l(@version.starts_on, format: "%d %b %Y") %> – <%= l(@version.ends_on, format: "%d %b %Y") %>
+              <% else %>
+                <span class="text-muted">Not set</span>
+              <% end %>
+            </dd>
+          </div>
+          <div class="col-sm-6 col-md-3">
+            <dt class="small text-muted fw-semibold">Reveal deadline</dt>
+            <dd class="mb-0 mt-1">
+              <% if @version.reveal_by %>
+                <%= l(@version.reveal_by, format: "%d %b %Y") %>
+              <% else %>
+                <span class="text-muted">No expiry</span>
+              <% end %>
+            </dd>
+          </div>
+          <div class="col-sm-6 col-md-3">
+            <dt class="small text-muted fw-semibold">Daily card limit</dt>
+            <dd class="mb-0 mt-1">
+              <% if @version.daily_cap %>
+                <%= pluralize(@version.daily_cap, "card") %> / day
+              <% else %>
+                <span class="text-muted">No limit</span>
+              <% end %>
+            </dd>
+          </div>
+          <div class="col-sm-6 col-md-3">
+            <dt class="small text-muted fw-semibold">Budget</dt>
+            <dd class="mb-0 mt-1">
+              <% if @version.budgeted? && @version.budget_rupees %>
+                <strong><%= reward_rupees(@version.budget_rupees) %></strong>
+              <% else %>
+                <span class="text-muted">Not budgeted</span>
+              <% end %>
+            </dd>
+          </div>
+          <div class="col-sm-6 col-md-6">
+            <dt class="small text-muted fw-semibold">Reward model</dt>
+            <dd class="mb-0 mt-1">
+              <% if @model_version %>
+                <%= @model_version.name %> <span class="text-muted small">(version <%= @model_version.id %>)</span>
+              <% elsif @version.daily_schedule? %>
+                <span>Daily schedule (per-day models)</span>
+              <% else %>
+                <span class="text-muted">Not set</span>
+              <% end %>
+            </dd>
+          </div>
+          <div class="col-sm-6 col-md-6">
+            <dt class="small text-muted fw-semibold">Schedule type</dt>
+            <dd class="mb-0 mt-1">
+              <%= @version.daily_schedule? ? "Daily model & budget schedule" : "Single reward model" %>
+            </dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="reward-panel" aria-labelledby="campaign-audience-heading">
+      <header class="reward-panel-heading">
+        <h2 id="campaign-audience-heading" class="h5 fw-semibold mb-0">Audience</h2>
+      </header>
+      <div class="reward-panel-body">
+        <div class="row g-3">
+          <div class="col-md-6">
+            <h3 class="h6 fw-semibold">Institutes (<%= @institutes.size %>)</h3>
+            <% if @institutes.any? %>
+              <ul class="list-unstyled mb-0 d-flex flex-wrap gap-2">
+                <% @institutes.each do |institute| %>
+                  <li><span class="reward-activity-chip"><%= institute.code.present? ? "#{institute.name} (#{institute.code})" : institute.name %></span></li>
+                <% end %>
+              </ul>
+            <% else %>
+              <p class="small text-muted mb-0">None linked.</p>
+            <% end %>
+          </div>
+          <div class="col-md-6">
+            <h3 class="h6 fw-semibold">Linked assignments (<%= @assignments.size %>)</h3>
+            <% if @assignments.any? %>
+              <ul class="mb-0 ps-3 small">
+                <% @assignments.each do |assignment| %>
+                  <li>
+                    <strong><%= assignment.title %></strong>
+                    <% if assignment.institute %>
+                      <span class="text-muted">— <%= assignment.institute.name %></span>
+                    <% end %>
+                  </li>
+                <% end %>
+              </ul>
+            <% else %>
+              <p class="small text-muted mb-0">None linked.</p>
+            <% end %>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="reward-panel" aria-labelledby="campaign-triggers-heading">
+      <header class="reward-panel-heading">
+        <h2 id="campaign-triggers-heading" class="h5 fw-semibold mb-0">Earning activities</h2>
+      </header>
+      <div class="reward-panel-body">
+        <% if @version.triggers.any? %>
+          <ul class="list-group list-group-flush">
+            <% @version.triggers.each do |key, options| %>
+              <li class="list-group-item px-0 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div>
+                  <strong><%= Rewards::CampaignVersion::TRIGGERS.fetch(key, key.humanize) %></strong>
+                  <% if key == "timed_login" && options["time"].present? %>
+                    <span class="small text-muted ms-1">(at or after <%= options["time"] %> IST)</span>
+                  <% end %>
+                  <% if key == "selected_question" && @selected_questions.any? %>
+                    <div class="small text-muted mt-1">
+                      <%= pluralize(@selected_questions.size, "selected question") %>:
+                      <%= @selected_questions.map(&:title).join(", ") %>
+                    </div>
+                  <% end %>
+                </div>
+                <span class="reward-activity-chip"><%= Rewards::CampaignVersion::LIMITS.fetch(options["limit"], options["limit"].to_s.humanize) %></span>
+              </li>
+            <% end %>
+          </ul>
+        <% else %>
+          <p class="small text-muted mb-0">No earning activities configured.</p>
+        <% end %>
+      </div>
+    </section>
+
+    <% if @version.description.present? || @version.rules.present? %>
+      <section class="reward-panel" aria-labelledby="campaign-notes-heading">
+        <header class="reward-panel-heading">
+          <h2 id="campaign-notes-heading" class="h5 fw-semibold mb-0">Description &amp; rules</h2>
+        </header>
+        <div class="reward-panel-body">
+          <div class="row g-3">
+            <% if @version.description.present? %>
+              <div class="col-md-6">
+                <h3 class="h6 fw-semibold">Description</h3>
+                <p class="mb-0 small"><%= simple_format(@version.description, {}, wrapper_tag: "span") %></p>
+              </div>
+            <% end %>
+            <% if @version.rules.present? %>
+              <div class="col-md-6">
+                <h3 class="h6 fw-semibold">Participant-visible rules</h3>
+                <p class="mb-0 small"><%= simple_format(@version.rules, {}, wrapper_tag: "span") %></p>
+              </div>
+            <% end %>
+          </div>
+        </div>
+      </section>
+    <% end %>
+
+    <div class="reward-form-actions">
+      <%= link_to "Back to campaigns", admin_rewards_root_path, class: "btn btn-outline-secondary rounded-3" %>
+      <%= button_to duplicate_admin_rewards_campaign_path(@campaign), class: "btn btn-outline-primary rounded-3" do %>
+        <i class="bi bi-copy me-1" aria-hidden="true"></i>Duplicate
+      <% end %>
+      <% unless @version.retired? %>
+        <%= link_to "Edit campaign", edit_admin_rewards_campaign_path(@campaign), class: "btn btn-primary rounded-3" %>
+      <% end %>
+    </div>
+  </div>
+<% end %>

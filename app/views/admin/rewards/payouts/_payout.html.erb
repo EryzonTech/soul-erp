@@ -1,11 +1,20 @@
-<article class="reward-payout-card" id="payout-<%= payout.id %>">
+<% avatar_tone = case payout.status
+  when "paid" then "emerald"
+  when "on_hold" then "rose"
+  when "cancelled" then "muted"
+  else "amber"
+end %>
+<article class="reward-payout-card" id="payout-<%= payout.id %>" data-payout-status="<%= payout.status %>">
   <header class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-    <div>
-      <h3 class="h6 fw-semibold mb-1"><%= payout.wallet.participant_name %></h3>
-      <p class="small text-muted mb-0"><%= payout.wallet.institute_name %></p>
+    <div class="d-flex align-items-center gap-2">
+      <span class="reward-payout-avatar reward-avatar-<%= avatar_tone %>" aria-hidden="true"><%= payout.wallet.participant_name.to_s.first&.upcase || "?" %></span>
+      <div>
+        <h3 class="h6 fw-semibold mb-1"><%= payout.wallet.participant_name %></h3>
+        <p class="small text-muted mb-0"><%= payout.wallet.institute_name %></p>
+      </div>
     </div>
     <div class="reward-actions">
-      <% if payout.open? %><strong class="reward-payout-amount"><%= reward_amount(payout.amount, "money") %></strong><% end %>
+      <% if payout.open? %><strong class="reward-payout-amount-pill reward-pill-<%= avatar_tone %>"><%= reward_amount(payout.amount, "money") %></strong><% end %>
       <%= reward_status_badge(payout.status) %>
     </div>
   </header>

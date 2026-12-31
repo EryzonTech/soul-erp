@@ -121,7 +121,7 @@ Rails.application.routes.draw do
 
       namespace :rewards do
         root "campaigns#index"
-        resources :campaigns, except: [ :show ] do
+        resources :campaigns do
           post :duplicate, on: :member
           post :preview, on: :collection
           match :options, via: [ :get, :post ], on: :collection

@@ -1,5 +1,5 @@
 <div class="reward-payout-toolbar">
-  <details class="reward-panel reward-panel-body reward-payout-settings reward-admin-disclosure" <%= "open" if @filters.values.any?(&:present?) %>>
+  <details class="reward-panel reward-panel-body reward-payout-settings reward-admin-disclosure reward-disclosure-indigo" <%= "open" if @filters.values.any?(&:present?) %>>
     <summary><i class="bi bi-funnel" aria-hidden="true"></i><span>Filter payouts</span><i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
     <div>
       <%= form_with url: admin_rewards_payouts_path, method: :get, data: { turbo: false }, class: "row g-3 align-items-end" do %>
@@ -36,9 +36,9 @@
       <p class="form-text mt-3 mb-0">Dates filter available credits for eligible wallets and transfer or reservation dates for payout records.</p>
     </div>
   </details>
-  <details class="reward-panel reward-panel-body reward-payout-settings reward-admin-disclosure">
+  <details class="reward-panel reward-panel-body reward-payout-settings reward-admin-disclosure reward-disclosure-teal">
     <summary><i class="bi bi-sliders" aria-hidden="true"></i><span>Payout settings</span>
-      <span class="reward-payout-minimum"><%= reward_amount(@threshold, "money") %> minimum</span><i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
+      <span class="reward-payout-minimum reward-activity-chip"><%= reward_amount(@threshold, "money") %> minimum</span><i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
     <div>
       <%= form_with url: threshold_admin_rewards_payouts_path, method: :patch, class: "reward-actions align-items-end" do %>
         <div class="reward-preview-size">

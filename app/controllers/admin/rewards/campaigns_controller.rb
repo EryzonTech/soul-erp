@@ -20,6 +20,16 @@ module Admin
         end
       end
 
+      def show
+        @campaign = ::Rewards::Campaign.find(params[:id])
+        @version = @campaign.current_version
+        @institutes = Institute.where(id: @version.institute_ids).order(:name, :id)
+        @assignments = Assignment.where(id: @version.assignment_ids).includes(:institute).order(:title, :id)
+        question_ids = Array(@version.triggers.dig("selected_question", "question_ids"))
+        @selected_questions = question_ids.any? ? Question.where(id: question_ids).order(:title, :id) : []
+        @model_version = @version.model_version
+      end
+
       def new
         @campaign = ::Rewards::Campaign.new
         @version = ::Rewards::CampaignVersion.new(status: "draft", triggers: { "first_login" => { "limit" => "day" } })

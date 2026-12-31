@@ -16,8 +16,12 @@
           <% end %>
         </td>
         <td><%= model.name %><span class="reward-report-version">Version <%= model.id %></span></td>
-        <td class="text-end"><%= row.eligible_count %></td><td class="text-end"><%= row.issued_count || 0 %></td><td class="text-end"><%= row.scratched_count || 0 %></td><td class="text-end"><%= row.expired_count || 0 %></td>
-        <td class="text-end"><%= reward_amount(row.money || 0, "money") %></td><td class="text-end"><%= reward_amount(row.coins.to_i, "coins") %></td></tr>
+        <td class="text-end"><span class="reward-stat-num"><%= row.eligible_count %></span></td>
+        <td class="text-end"><span class="reward-stat-badge reward-stat-sky"><%= row.issued_count || 0 %></span></td>
+        <td class="text-end"><span class="reward-stat-badge reward-stat-emerald"><%= row.scratched_count || 0 %></span></td>
+        <td class="text-end"><span class="reward-stat-badge <%= (row.expired_count || 0).positive? ? 'reward-stat-rose' : 'reward-stat-muted' %>"><%= row.expired_count || 0 %></span></td>
+        <td class="text-end"><span class="reward-stat-badge reward-stat-teal"><%= reward_amount(row.money || 0, "money") %></span></td>
+        <td class="text-end"><span class="reward-stat-badge reward-stat-amber"><%= reward_amount(row.coins.to_i, "coins") %></span></td></tr>
     <% end %>
   </tbody>
 </table>

@@ -28,7 +28,7 @@
                     <span class="reward-admin-icon" aria-hidden="true"><i class="bi bi-calendar-event"></i></span>
                     <div class="reward-admin-identity">
                       <% if version.retired? %>
-                        <span class="reward-admin-name"><%= campaign.name %></span>
+                        <%= link_to campaign.name, admin_rewards_campaign_path(campaign), class: "reward-admin-name reward-campaign-link" %>
                       <% else %>
                         <%= link_to campaign.name, edit_path, class: "reward-admin-name reward-campaign-link" %>
                       <% end %>
@@ -83,7 +83,10 @@
                       </button>
                     <% end %>
                     <% if version.retired? %>
-                      <span class="reward-retired-hint">Duplicate to set budget</span>
+                      <%= link_to admin_rewards_campaign_path(campaign), class: "btn reward-admin-button reward-admin-edit",
+                        aria: { label: "View #{campaign.name}" } do %>
+                        View<i class="bi bi-arrow-right" aria-hidden="true"></i>
+                      <% end %>
                     <% else %>
                       <%= link_to edit_path, class: "btn reward-admin-button reward-admin-edit", aria: { label: "Edit #{campaign.name}" } do %>
                         Edit<i class="bi bi-arrow-right" aria-hidden="true"></i>

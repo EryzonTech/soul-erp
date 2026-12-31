@@ -43,14 +43,77 @@
       </div>
     </section>
 
+    <% total_eligible = @campaign_rows.sum { |r| r.eligible_count.to_i } %>
+    <% total_issued = @campaign_rows.sum { |r| r.issued_count.to_i } %>
+    <% total_scratched = @campaign_rows.sum { |r| r.scratched_count.to_i } %>
+    <% total_expired = @campaign_rows.sum { |r| r.expired_count.to_i } %>
+    <% total_cash = @campaign_rows.sum { |r| r.money.to_i } %>
+    <% total_coins = @campaign_rows.sum { |r| r.coins.to_i } %>
+    <section class="reward-kpi-grid" aria-label="Report summary">
+      <div class="reward-kpi-card reward-kpi-indigo">
+        <span class="reward-kpi-icon" aria-hidden="true"><i class="bi bi-people-fill"></i></span>
+        <div>
+          <span class="reward-kpi-label">Eligible</span>
+          <strong class="reward-kpi-value"><%= number_with_delimiter(total_eligible) %></strong>
+        </div>
+      </div>
+      <div class="reward-kpi-card reward-kpi-sky">
+        <span class="reward-kpi-icon" aria-hidden="true"><i class="bi bi-ticket-perforated-fill"></i></span>
+        <div>
+          <span class="reward-kpi-label">Issued</span>
+          <strong class="reward-kpi-value"><%= number_with_delimiter(total_issued) %></strong>
+        </div>
+      </div>
+      <div class="reward-kpi-card reward-kpi-emerald">
+        <span class="reward-kpi-icon" aria-hidden="true"><i class="bi bi-stars"></i></span>
+        <div>
+          <span class="reward-kpi-label">Scratched</span>
+          <strong class="reward-kpi-value"><%= number_with_delimiter(total_scratched) %></strong>
+        </div>
+      </div>
+      <div class="reward-kpi-card reward-kpi-rose">
+        <span class="reward-kpi-icon" aria-hidden="true"><i class="bi bi-clock-history"></i></span>
+        <div>
+          <span class="reward-kpi-label">Expired</span>
+          <strong class="reward-kpi-value"><%= number_with_delimiter(total_expired) %></strong>
+        </div>
+      </div>
+      <div class="reward-kpi-card reward-kpi-teal">
+        <span class="reward-kpi-icon" aria-hidden="true"><i class="bi bi-wallet2"></i></span>
+        <div>
+          <span class="reward-kpi-label">Cash awarded</span>
+          <strong class="reward-kpi-value"><%= reward_amount(total_cash, "money") %></strong>
+        </div>
+      </div>
+      <div class="reward-kpi-card reward-kpi-amber">
+        <span class="reward-kpi-icon" aria-hidden="true"><i class="bi bi-coin"></i></span>
+        <div>
+          <span class="reward-kpi-label">Coins awarded</span>
+          <strong class="reward-kpi-value"><%= reward_amount(total_coins, "coins") %></strong>
+        </div>
+      </div>
+    </section>
+
     <nav class="reward-report-links" aria-label="Report sections">
-      <%= link_to "Campaign rewards", "#campaign-rewards", class: "btn reward-admin-button" %>
-      <%= link_to "Participant rewards", "#participant-rewards", class: "btn reward-admin-button" %>
-      <%= link_to "Top 5 earners", "#top-earners", class: "btn reward-admin-button" %>
+      <%= link_to "#campaign-rewards", class: "btn reward-section-pill reward-pill-indigo" do %>
+        <i class="bi bi-calendar-event" aria-hidden="true"></i>Campaign rewards
+      <% end %>
+      <%= link_to "#participant-rewards", class: "btn reward-section-pill reward-pill-sky" do %>
+        <i class="bi bi-people" aria-hidden="true"></i>Participant rewards
+      <% end %>
+      <%= link_to "#top-earners", class: "btn reward-section-pill reward-pill-amber" do %>
+        <i class="bi bi-trophy-fill" aria-hidden="true"></i>Top 5 earners
+      <% end %>
     </nav>
 
-    <section class="reward-panel reward-report-section" id="campaign-rewards" aria-labelledby="reward-report-campaigns">
-      <header class="reward-panel-heading"><h2 id="reward-report-campaigns" class="h5 fw-semibold">Campaign rewards</h2></header>
+    <section class="reward-panel reward-report-section reward-section-indigo" id="campaign-rewards" aria-labelledby="reward-report-campaigns">
+      <header class="reward-panel-heading">
+        <div class="d-flex align-items-center gap-2">
+          <span class="reward-section-icon reward-kpi-indigo" aria-hidden="true"><i class="bi bi-calendar-event"></i></span>
+          <h2 id="reward-report-campaigns" class="h5 fw-semibold mb-0">Campaign rewards</h2>
+        </div>
+        <span class="reward-activity-chip"><%= pluralize(@campaign_rows.size, "row") %> on page</span>
+      </header>
       <% if @campaign_rows.any? %>
         <div class="reward-table-wrap" role="region" aria-labelledby="reward-report-campaigns" tabindex="0">
           <%= render "rewards/reports/campaigns_table" %>
@@ -66,8 +129,14 @@
       <% end %>
     </section>
 
-    <section class="reward-panel reward-report-section" id="participant-rewards" aria-labelledby="reward-report-participants">
-      <header class="reward-panel-heading"><h2 id="reward-report-participants" class="h5 fw-semibold">Participant rewards</h2></header>
+    <section class="reward-panel reward-report-section reward-section-sky" id="participant-rewards" aria-labelledby="reward-report-participants">
+      <header class="reward-panel-heading">
+        <div class="d-flex align-items-center gap-2">
+          <span class="reward-section-icon reward-kpi-sky" aria-hidden="true"><i class="bi bi-people"></i></span>
+          <h2 id="reward-report-participants" class="h5 fw-semibold mb-0">Participant rewards</h2>
+        </div>
+        <span class="reward-activity-chip"><%= pluralize(@participant_rows.size, "row") %> on page</span>
+      </header>
       <% if @participant_rows.any? %>
         <div class="reward-table-wrap" role="region" aria-labelledby="reward-report-participants" tabindex="0">
           <%= render "rewards/reports/participants_table" %>
@@ -83,10 +152,13 @@
       <% end %>
     </section>
 
-    <section class="reward-panel reward-report-section" id="top-earners" aria-labelledby="reward-report-top">
+    <section class="reward-panel reward-report-section reward-section-amber" id="top-earners" aria-labelledby="reward-report-top">
       <header class="reward-panel-heading">
-        <h2 id="reward-report-top" class="h5 fw-semibold">Top 5 earners</h2>
-        <span class="small text-muted"><%= Rewards::Reports::PERIODS.fetch(@filters[:period], "Today") %></span>
+        <div class="d-flex align-items-center gap-2">
+          <span class="reward-section-icon reward-kpi-amber" aria-hidden="true"><i class="bi bi-trophy-fill"></i></span>
+          <h2 id="reward-report-top" class="h5 fw-semibold mb-0">Top 5 earners</h2>
+        </div>
+        <span class="reward-activity-chip"><%= Rewards::Reports::PERIODS.fetch(@filters[:period], "Today") %></span>
       </header>
       <div class="reward-panel-body">
         <%= render "rewards/reports/rankings" %>

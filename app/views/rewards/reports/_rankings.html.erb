@@ -1,13 +1,19 @@
 <div class="reward-ranking-grid">
   <% @rankings.each do |currency, ranking| %>
     <% cash = currency == "money" %>
-    <section class="reward-ranking">
-      <h3 class="h6 fw-semibold"><i class="bi <%= cash ? 'bi-wallet2' : 'bi-coin' %>" aria-hidden="true"></i><%= cash ? "Cash earners" : "Coin earners" %></h3>
+    <section class="reward-ranking <%= cash ? 'reward-ranking-cash' : 'reward-ranking-coins' %>">
+      <h3 class="h6 fw-semibold reward-ranking-title">
+        <span class="reward-ranking-badge" aria-hidden="true"><i class="bi <%= cash ? 'bi-wallet2' : 'bi-coin' %>"></i></span>
+        <%= cash ? "Cash earners" : "Coin earners" %>
+      </h3>
       <% if ranking.any? %>
-        <ol class="list-group list-group-numbered">
-          <% ranking.each do |wallet_id, amount| %>
-            <li class="list-group-item d-flex gap-2"><span class="me-auto"><%= @wallets.fetch(wallet_id).participant_name %></span>
-              <strong><%= reward_amount(amount, currency) %></strong></li>
+        <ol class="reward-ranking-list">
+          <% ranking.each_with_index do |(wallet_id, amount), index| %>
+            <li class="reward-ranking-item">
+              <span class="reward-rank-medal" data-rank="<%= index + 1 %>"><%= index + 1 %></span>
+              <span class="me-auto reward-ranking-name"><%= @wallets.fetch(wallet_id).participant_name %></span>
+              <strong class="reward-ranking-amount"><%= reward_amount(amount, currency) %></strong>
+            </li>
           <% end %>
         </ol>
       <% else %>
