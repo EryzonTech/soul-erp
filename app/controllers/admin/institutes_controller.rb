@@ -1,5 +1,7 @@
 module Admin
   class InstitutesController < Admin::BaseController
+    include ParticipantSupport
+
     before_action :set_institute, only: [ :show, :edit, :update, :login_as_institute_admin ]
     skip_before_action :authenticate_user!, only: [ :sections ]
 
@@ -62,6 +64,11 @@ module Admin
       else
         redirect_to admin_institute_path(@institute), alert: "Failed to unassign admin."
       end
+    end
+
+    def login_as_participant
+      institute = Institute.find_by(id: params[:institute_id])
+      start_participant_support(institute, params[:participant_id], "master", params.permit(:status).to_h)
     end
 
     def login_as_institute_admin

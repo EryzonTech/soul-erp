@@ -5,7 +5,7 @@ module ParticipantPortal
 
     def show
       requested_card_id = Integer(params[:open_card].to_s, exception: false)
-      @card_to_open = cards.available.find_by(id: requested_card_id) if requested_card_id
+      @card_to_open = cards.available.find_by(id: requested_card_id) if requested_card_id && !supporting_participant?
       load_dashboard
       @highlight = cards.where.not(scratched_at: nil).find_by(id: params[:revealed]) if params[:revealed].present?
       respond_to do |format|
@@ -65,7 +65,7 @@ module ParticipantPortal
 
     def load_dashboard
       @earning_campaigns = earning_campaigns
-      unless latest_available_reward_id || @earning_campaigns.empty?
+      if !supporting_participant? && @earning_campaigns.any? && latest_available_reward_id.nil?
         @earning_assignment_date = Date.current
         @next_earning_assignment = ::Rewards::NextAssignment.new(own_participant,
           campaigns: @earning_campaigns, cards: cards, date: @earning_assignment_date).call

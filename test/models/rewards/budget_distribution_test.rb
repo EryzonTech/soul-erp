@@ -34,7 +34,7 @@ module Rewards
       model = Model.budgeted.find_by!(template_code: "G")
       original = model.current_version
       version = model.save_version!(name: "G with coins", description: "", status: "active", actor: users(:master_admin),
-        expected_version_id: original.id, outcomes: original.outcomes, winning_share: original.winning_share, coin_share: 5_000, coin_amount: 5)
+        expected_version_id: original.id, outcomes: original.outcomes, winning_share: original.winning_share, coin_share: 500, coin_amount: 5)
       distribution = BudgetDistribution.new(version, budget_rupees: 1_000, population: 200)
       rows = outcomes(distribution)
       assert_equal({ "money" => 114, "coins" => 10, "better_luck" => 76 }, rows.pluck(:outcome_type).tally)
@@ -45,6 +45,28 @@ module Rewards
       assert_equal({ 1000 => 14, 1100 => 10 }, rows.select { |row| row[:category] == "Small" }.pluck(:amount).tally)
       assert_equal 200, rows.pluck(:participant_id).uniq.size
       assert_equal 1_237, calculate("G", budget: 1_237).summary["allocated_rupees"]
+    end
+
+    test "cash and coins use the whole roster and reserve disjoint groups" do
+      version = Model.budgeted.find_by!(template_code: "A").current_version.dup
+      version.assign_attributes(coin_share: 5000, coin_amount: 5, outcomes: [ { "category" => "Prize", "winner_share" => 10000, "budget_share" => 10000 } ])
+      assert version.valid?, version.errors.full_messages.inspect
+      split = BudgetDistribution.new(version, budget_rupees: 1000, population: 100)
+      assert_equal [ 30, 50, 20, 250 ], split.summary.values_at("cash_winners", "coin_recipients", "better_luck", "total_coins")
+      version.coin_share = 7000
+      assert_equal 70, version.coin_recipient_count(99, 29)
+      assert_equal [ 30, 70, 0 ], BudgetDistribution.new(version, budget_rupees: 1000, population: 100)
+        .summary.values_at("cash_winners", "coin_recipients", "better_luck")
+      version.coin_share = 7001
+      assert_not version.valid?
+      assert_includes version.errors[:coin_share].join, "70%"
+    end
+
+    test "existing versions keep their outside-pool calculation and edit as a share of everyone" do
+      prior = Model.budgeted.find_by!(template_code: "A").current_version.dup
+      prior.assign_attributes(coin_share_of_total: false, coin_share: 5000, coin_amount: 5)
+      assert_equal 3500, prior.participant_coin_share
+      assert_equal 35, BudgetDistribution.new(prior, budget_rupees: 1000, population: 100).summary.fetch("coin_recipients")
     end
 
     test "empty tiers redistribute proportionally and infeasible allocations are rejected" do

@@ -11,6 +11,7 @@ module Rewards
     validates :coin_share, inclusion: { in: 0..BASIS_POINTS, message: "must be from 0% to 100%" }
     validates :coin_amount, inclusion: { in: 1..MAX_REWARD, message: "must be a positive whole number of coins within the reward limit" },
       if: -> { coin_share.to_i.positive? || coin_amount.present? }
+    validate :validate_participant_shares
     validate :validate_distribution
     validate :validate_budget
 
@@ -27,11 +28,35 @@ module Rewards
       SQL
     }
 
+    # Show older versions in the same units as new models, keeping their saved
+    # percentages intact for campaigns that reference those versions.
+    def participant_coin_share
+      return coin_share if coin_share_of_total?
+
+      ((BASIS_POINTS - winning_share.to_i) * coin_share.to_i).fdiv(BASIS_POINTS).round
+    end
+
+    def coin_recipient_count(population, cash_pool)
+      available = population - cash_pool
+      return available * coin_share / BASIS_POINTS unless coin_share_of_total?
+      return available if winning_share + coin_share == BASIS_POINTS
+
+      population * coin_share / BASIS_POINTS
+    end
+
     def readonly?
       persisted?
     end
 
     private
+
+    def validate_participant_shares
+      return unless coin_share_of_total? && winning_share&.between?(1, BASIS_POINTS) && coin_share.present?
+      return if winning_share + coin_share <= BASIS_POINTS
+
+      maximum = (BASIS_POINTS - winning_share).fdiv(100)
+      errors.add(:coin_share, "cannot exceed #{maximum.to_s.delete_suffix(".0")}% of all participants")
+    end
 
     def validate_budget
       raw = budget_rupees_before_type_cast

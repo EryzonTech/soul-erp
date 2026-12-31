@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_30_000000) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_31_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -233,6 +233,22 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_30_000000) do
     t.string "value"
     t.string "text"
     t.index ["question_id"], name: "index_options_on_question_id"
+  end
+
+  create_table "participant_support_sessions", force: :cascade do |t|
+    t.bigint "admin_id", null: false
+    t.bigint "participant_id", null: false
+    t.bigint "institute_id", null: false
+    t.string "origin", null: false
+    t.jsonb "filters", default: {}, null: false
+    t.datetime "expires_at", null: false
+    t.datetime "ended_at"
+    t.string "end_reason"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["admin_id"], name: "index_participant_support_sessions_on_admin_id"
+    t.index ["institute_id"], name: "index_participant_support_sessions_on_institute_id"
+    t.index ["participant_id"], name: "index_participant_support_sessions_on_participant_id"
   end
 
   create_table "participants", force: :cascade do |t|
@@ -540,6 +556,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_30_000000) do
     t.integer "coin_share"
     t.bigint "coin_amount"
     t.bigint "budget_rupees"
+    t.boolean "coin_share_of_total", default: true, null: false
     t.index ["model_id"], name: "index_reward_model_versions_on_model_id"
     t.check_constraint "budget_rupees > 0", name: "reward_model_versions_positive_budget"
   end
@@ -894,6 +911,9 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_30_000000) do
   add_foreign_key "individual_certificates", "institutes"
   add_foreign_key "individual_certificates", "participants"
   add_foreign_key "options", "questions"
+  add_foreign_key "participant_support_sessions", "institutes"
+  add_foreign_key "participant_support_sessions", "participants"
+  add_foreign_key "participant_support_sessions", "users", column: "admin_id"
   add_foreign_key "participants", "institutes"
   add_foreign_key "participants", "sections"
   add_foreign_key "participants", "users"

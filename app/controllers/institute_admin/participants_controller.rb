@@ -3,10 +3,18 @@ require "securerandom"
 
 module InstituteAdmin
   class ParticipantsController < InstituteAdmin::BaseController
+    include ParticipantSupport
+
     before_action :set_participant, only: [ :show, :edit, :destroy, :toggle_status ]
     before_action :set_sections, only: [ :new, :create, :edit, :update ]
 
+    def login_as
+      origin = params[:origin] == "detail" ? "detail" : "list"
+      start_participant_support(current_institute, params[:id], origin, participant_list_filters)
+    end
+
     def index
+      @support_filters = participant_list_filters
       @participants = current_institute.participants
                                        .joins(:user)
                                        .includes(:section, :guardian_for_participant, user: :section)
@@ -367,6 +375,11 @@ module InstituteAdmin
         end
       end
       participants
+    end
+
+    def participant_list_filters
+      params.permit(:search, :page, :per_page, :approved, :participant_type, :participant_types,
+        :section_id, :section_ids, participant_types: [], section_ids: []).to_h
     end
 
     def set_participant

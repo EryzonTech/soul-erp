@@ -18,6 +18,33 @@ class AdminScratchAndWinTest < ApplicationSystemTestCase
     super
   end
 
+  test "the local login clock stores midnight and noon and restores afternoon times on mobile" do
+    page.current_window.resize_to(390, 840)
+    visit new_admin_rewards_campaign_path
+    fill_in "Campaign name", with: "Clock campaign"
+    select Rewards::CampaignVersion::TRIGGERS.fetch("timed_login"), from: "Add another trigger"
+    assert_selector ".reward-login-clock"
+    select "12", from: "reward-clock-hour"
+    select "00", from: "reward-clock-minute"
+    assert_field "reward-login-time", with: "00:00", visible: :all
+    click_button "PM", exact: true
+    assert_field "reward-login-time", with: "12:00", visible: :all
+    find("button[aria-label='Increase hour']").click
+    select "31", from: "reward-clock-minute"
+    assert_field "reward-login-time", with: "13:31", visible: :all
+    assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth")
+    click_button "Save draft"
+    assert_current_path admin_rewards_root_path
+    campaign = Rewards::Campaign.find_by!(name: "Clock campaign")
+    assert_equal "13:31", campaign.current_version.triggers.dig("timed_login", "time")
+    visit edit_admin_rewards_campaign_path(campaign)
+    assert_field "reward-clock-hour", with: "01"
+    assert_field "reward-clock-minute", with: "31"
+    assert_selector "button[aria-pressed=true]", text: "PM"
+    click_button "AM", exact: true
+    assert_field "reward-login-time", with: "01:31", visible: :all
+  end
+
   test "campaign setup separates draft and activation and keeps advanced settings available" do
     visit new_admin_rewards_campaign_path
     assert_selector "h2", text: "Who can earn"
@@ -181,20 +208,26 @@ class AdminScratchAndWinTest < ApplicationSystemTestCase
     model = Rewards::Model.budgeted.find_by!(template_code: "G")
     visit edit_admin_rewards_model_path(model)
     assert_field "Model budget (₹)", with: ""
-    assert_field "Sample participants", with: ""
-    click_button "Load example"
+    assert_field "Sample participants", with: "100"
+    click_button "Try 200 participants"
     assert_selector "[data-budget-allocated='1000']"
     assert_selector "tr", text: /Major\s+25\s+₹180\s+20 × ₹7\s+5 × ₹8/
 
     page.current_window.resize_to(420, 850)
-    fill_in "Coin recipients (%)", with: "50"
-    fill_in "Coins per recipient", with: "5"
-    assert_selector ".reward-budget-legend", text: /Cash\s*114\s*Coins\s*10\s*Better Luck\s*76/
+    assert_field "Cash pool (%)", with: "90"
+    assert_equal "10", find_field("Coin winners (%)")[:max]
+    click_button "Use remaining 10%"
+    assert_field "Coin winners (%)", with: "10"
+    fill_in "Coin winners (%)", with: "5"
+    fill_in "Coins per winner", with: "5"
+    assert_selector ".reward-budget-legend", text: /Cash winners\s*114\s*57%\s*Coin winners\s*10\s*5%\s*Better Luck\s*76\s*38%/
     assert_text "50 coins total"
+    assert_text "114 of 180"
     fill_in "Model budget (₹)", with: "1237"
     assert_selector "[data-budget-allocated='1237']"
     click_button "Save model version"
     assert_current_path admin_rewards_models_path
+    assert_equal 500, model.current_version.coin_share
     assert_equal 5, model.current_version.coin_amount
     assert_equal 1237, model.current_version.budget_rupees
   end
@@ -244,7 +277,7 @@ class AdminScratchAndWinTest < ApplicationSystemTestCase
     shorter = north.assignments.create!(title: "Short assignment", start_date: day - 1, end_date: day, assignment_type: "individual", active: true)
     inactive = south.assignments.create!(title: "Inactive assignment", start_date: day, end_date: day + 7, assignment_type: "individual", active: false)
     north_question = questions(:required_question)
-    south_question = south.questions.create!(title: "South Campus question", question_type: "short_answer", active: true)
+    south_question = south.questions.create!(title: "South Campus question", question_type: "paragraph", active: true)
     north_assignment.assignment_questions.create!(question: north_question)
     south_assignment.assignment_questions.create!(question: south_question)
 
@@ -277,6 +310,19 @@ class AdminScratchAndWinTest < ApplicationSystemTestCase
     assert_field south_question.title
     assert_unchecked_field inactive.title
     assert_selector ".reward-campaign-summary", text: "Participants at North Campus and South Campus with a linked assignment can earn cards"
+    select "Short Answer", from: "Question type"
+    assert_no_field south_question.title
+    check "Select all matching questions"
+    assert_checked_field north_question.title
+    select "Paragraph", from: "Question type"
+    assert_unchecked_field south_question.title
+    assert_no_field north_question.title
+    check "Select all matching questions"
+    assert_text "1 shown · 2 selected overall"
+    uncheck "Select all matching questions"
+    select "All question types", from: "Question type"
+    assert_checked_field north_question.title
+    assert_unchecked_field south_question.title
     check "Select all questions"
     assert_checked_field north_question.title
     assert_checked_field south_question.title
@@ -295,6 +341,9 @@ class AdminScratchAndWinTest < ApplicationSystemTestCase
     assert_checked_field "Select all institutes"
     assert_checked_field "Select all assignments"
     assert_checked_field "Select all questions"
+    select "Paragraph", from: "Question type"
+    assert_checked_field south_question.title
+    assert_no_field north_question.title
     assert_unchecked_field completed.title
     assert_unchecked_field shorter.title
     uncheck south.name

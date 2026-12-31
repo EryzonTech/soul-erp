@@ -1,6 +1,14 @@
 <!DOCTYPE html>
 <html>
   <head>
+    <% if supporting_participant? %>
+      <%= turbo_exempts_page_from_cache_tag %>
+      <script>
+        window.addEventListener("pageshow", event => {
+          if (event.persisted) window.location.reload();
+        });
+      </script>
+    <% end %>
     <title>Participant Portal<%= " - #{current_institute.name}" if current_institute %></title>
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="turbo-prefetch" content="false">
@@ -1058,7 +1066,7 @@
                       aria-label="Profile menu"
                       aria-expanded="false">
                 <%= current_participant.user.full_name.split.map { |w| w[0] }.first(2).join.upcase %>
-                <% if own_participant.guardian? %>
+                <% if !supporting_participant? && own_participant.guardian? %>
                   <span class="switch-indicator"><i class="bi bi-arrow-left-right"></i></span>
                 <% end %>
               </button>
@@ -1098,7 +1106,7 @@
                 <% end %>
 
                 <!-- Student profiles (only for guardians) -->
-                <% if own_participant.guardian? && own_participant.student_participants.exists? %>
+                <% if !supporting_participant? && own_participant.guardian? && own_participant.student_participants.exists? %>
                   <% students = own_participant.student_participants.includes(:user, :section) %>
                   <div class="pd-divider"></div>
                   <div class="pd-section-label"><%= students.size == 1 ? "Linked Student" : "Linked Students" %></div>
@@ -1167,8 +1175,21 @@
           </div>
         </div>
 
-        <!-- Student-View Banner (full-width, below topbar) -->
-        <% if viewing_as_student? %>
+        <% if supporting_participant? %>
+          <div class="student-view-banner position-sticky top-0 z-3" role="status">
+            <div class="banner-left">
+              <div class="banner-icon"><i class="bi bi-eye-fill"></i></div>
+              <div>
+                <div class="banner-label">Admin support · Read-only</div>
+                <div class="banner-name"><%= own_participant.user.full_name %> · <%= current_institute.name %></div>
+              </div>
+            </div>
+            <%= button_to participant_portal_impersonation_path, method: :delete, class: "banner-return-btn",
+                form: { data: { turbo: false } } do %>
+              <i class="bi bi-arrow-left"></i> Return to Admin
+            <% end %>
+          </div>
+        <% elsif viewing_as_student? %>
           <div class="student-view-banner">
             <div class="banner-left">
               <div class="banner-icon"><i class="bi bi-eye-fill"></i></div>
@@ -1187,7 +1208,7 @@
         <div class="content-wrapper">
           <% reward_event_id = flash[:earned_reward_event_id] %>
           <% flash.delete(:earned_reward_event_id) if reward_event_id %>
-          <% unless viewing_as_student? %>
+          <% unless viewing_as_student? || supporting_participant? %>
             <%= render "participant_portal/rewards/availability_notice", earned_card_id: earned_reward_card_id(reward_event_id) %>
           <% end %>
           <%= render "shared/flash" %>

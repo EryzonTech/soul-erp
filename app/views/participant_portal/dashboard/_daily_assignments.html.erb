@@ -22,7 +22,9 @@
                 <% end %>
               </div>
             <% else %>
-              <% if selected_date <= Date.current %>
+              <% if supporting_participant? %>
+                <%= link_to "View details", participant_portal_assignment_path(assignment, date: selected_date), class: "btn btn-sm btn-outline-primary" %>
+              <% elsif selected_date <= Date.current %>
                 <%= button_to start_participant_portal_assignment_path(assignment, date: selected_date),
                     class: "btn btn-start-assignment",
                     form: { data: { turbo_frame: "_top" } } do %>

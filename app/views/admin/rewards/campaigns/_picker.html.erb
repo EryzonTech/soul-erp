@@ -2,6 +2,17 @@
 <% selected_ids = Array(selected).to_set %>
 <fieldset class="reward-picker" data-rewards-options-target="<%= target %>" data-action="change->rewards-options#changePicker">
   <legend class="form-label"><%= label %></legend>
+  <% if target == "questions" %>
+    <div class="reward-question-filter">
+      <label for="reward-question-type" class="form-label mb-0">Question type</label>
+      <select id="reward-question-type" class="form-select form-select-sm" data-rewards-options-target="questionType"
+        data-action="change->rewards-options#filterQuestions">
+        <option value="">All question types</option>
+        <%= options_for_select(Question.question_types.keys.map { |type| [type.titleize, type] }) %>
+      </select>
+      <span class="small text-muted" role="status" data-rewards-options-target="questionCount"></span>
+    </div>
+  <% end %>
   <label class="reward-picker-select-all">
     <input type="checkbox" class="form-check-input" data-reward-options-select-all disabled>
     <span><%= select_all %></span>

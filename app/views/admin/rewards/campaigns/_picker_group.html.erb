@@ -10,10 +10,16 @@
     </div>
     <div data-reward-options-group-items>
 <% end %>
-<% group[:options].each do |id, text, starts_on, ends_on, active| %>
+<% group[:options].each do |id, text, *metadata| %>
+  <% data = { reward_options_item: true } %>
+  <% if group[:id] %>
+    <% data.merge!(starts_on: metadata[0], ends_on: metadata[1], assignment_active: metadata[2]) %>
+  <% elsif metadata.present? %>
+    <% data[:question_type] = metadata.first %>
+  <% end %>
   <label>
     <%= check_box_tag name, id, selected_ids.include?(id), id: nil, class: "form-check-input",
-      data: { reward_options_item: true, starts_on: starts_on, ends_on: ends_on, assignment_active: active } %>
+      data: data %>
     <span><%= text %></span>
   </label>
 <% end %>

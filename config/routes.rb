@@ -32,7 +32,7 @@ Rails.application.routes.draw do
   devise_scope :user do
     get "login" => "devise/sessions#new", as: :new_user_session
     post "login" => "sessions#create", as: :user_session
-    delete "logout" => "devise/sessions#destroy", as: :destroy_user_session
+    delete "logout" => "sessions#destroy", as: :destroy_user_session
   end
 
   # Define your application routes per the DSL in https://guides.rubyonrails.org/routing.html
@@ -58,6 +58,7 @@ Rails.application.routes.draw do
   get "assignments", to: "admin#assignments", as: "assignments"
   get "trainers", to: "admin#trainers", as: "trainers"
       # Per-institute drilldown pages (master admin)
+      post "institutes/:institute_id/participants/:participant_id/login_as", to: "institutes#login_as_participant", as: :login_as_participant
       get "institutes/:id/participants", to: "admin#institute_participants", as: "institute_participants"
       get "institutes/:id/programs", to: "admin#institute_programs", as: "institute_programs"
       get "participants_by_institute", to: "admin#participants_by_institute", as: "participants_by_institute"
@@ -166,6 +167,7 @@ Rails.application.routes.draw do
       resources :trainers
       resources :participants do
         member do
+          post :login_as
           get :assignments
           patch :toggle_status
         end
@@ -302,6 +304,7 @@ Rails.application.routes.draw do
   authenticate :user do
     namespace :participant_portal do
       root "dashboard#index"
+      delete "impersonation", to: "impersonations#destroy", as: :impersonation
 
       resources :analytics, only: [ :index ]
       resources :certificates, only: [ :index, :show ]

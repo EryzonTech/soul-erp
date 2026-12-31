@@ -94,6 +94,30 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
     assert_equal "scratched", Rewards::RevealCard.call(card).status
   end
 
+  test "coins are a share of all participants and cannot overlap the cash pool" do
+    sign_in @admin
+    form = { name: "Group split", status: "active", winning_share: "30", coin_share: "70", coin_amount: "5",
+      budget_rupees: "1000", outcomes: { "0" => { category: "Cash", winner_share: "100", budget_share: "100" } } }
+    post preview_admin_rewards_models_path(live: 1), params: { reward_model: form, sample_population: 100 }
+    assert_response :success
+    assert_select ".reward-budget-legend dd", text: /30\s+30%/
+    assert_select ".reward-budget-legend dd", text: /70\s+70%/
+    assert_select ".reward-budget-legend dd", text: /^0\s+0%/
+    assert_select ".reward-budget-preview", text: /350 coins total/
+    assert_no_difference "Rewards::Model.count" do
+      post admin_rewards_models_path, params: { reward_model: form.merge(coin_share: "70.01") }
+      assert_response :unprocessable_entity
+      assert_select "input[name='reward_model[coin_share]'][max='70']"
+    end
+    post admin_rewards_models_path, params: { reward_model: form }
+    assert_redirected_to admin_rewards_models_path
+    saved = Rewards::Model.find_by!(name: "Group split").current_version
+    assert saved.coin_share_of_total?
+    assert_equal 7000, saved.coin_share
+    get edit_admin_rewards_model_path(saved.model)
+    assert_select "input[name='reward_model[coin_share]'][value='70'][max='70']"
+  end
+
   test "cash model preview is temporary and campaign activation reserves the deduplicated assignment roster" do
     assignment, = make_assignment
     section = @institute.sections.create!(name: "Cash class", code: "CASH", capacity: 20)
@@ -108,7 +132,7 @@ class ScratchAndWinTest < ActionDispatch::IntegrationTest
     assert_select "a", text: "New probability model", count: 0
     get new_admin_rewards_model_path(distribution: "probability")
     assert_select "h1", text: "New reward model"
-    assert_select "label", text: "Coin recipients (%)"
+    assert_select "label", text: "Coin winners (%)"
     assert_no_difference "Rewards::Model.count" do
       post admin_rewards_models_path, params: { reward_model: { name: "Probability model", status: "active", distribution: "probability",
         outcomes: { "0" => { kind: "better_luck", probability: "100" } } } }

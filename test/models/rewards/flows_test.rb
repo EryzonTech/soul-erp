@@ -34,7 +34,7 @@ module Rewards
       participant = Participant.create!(user: user, institute: @institute, section_id: section.id, enrollment_date: @day)
       assignment.assignment_participants.create!(participant: participant)
       model = Model.new(distribution: "budgeted").save_version!(name: "Cash and coins", status: "active", description: "", actor: @admin,
-        winning_share: 5_000, coin_share: BASIS_POINTS, coin_amount: 5,
+        winning_share: 5_000, coin_share: 5_000, coin_amount: 5,
         outcomes: [ { "category" => "Jackpot", "winner_share" => 100, "budget_share" => BASIS_POINTS } ])
       campaign = publish(assignment_ids: [ assignment.id ], model_version_id: model.id, budget_rupees: 200,
         triggers: { "first_login" => { "limit" => "day" } })

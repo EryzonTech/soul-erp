@@ -258,7 +258,7 @@
                   <span class="btn-feedback-submitted">
                     <i class="bi bi-check-circle-fill me-1"></i> Feedback Sent
                   </span>
-                <% else %>
+                <% elsif !supporting_participant? %>
                   <%= link_to new_participant_portal_training_program_feedback_path(program), class: "btn-action-feedback" do %>
                     <i class="bi bi-star-fill me-1"></i> Feedback
                   <% end %>

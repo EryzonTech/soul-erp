@@ -52,7 +52,7 @@ module Rewards
       winners = eligible - remaining
       errors[:assignment_ids] = "The selected model needs more eligible participants to produce a cash winner." if winners.zero?
       allocate_cash(tiers) if winners.positive?
-      coin_recipients = (@population - eligible) * @model.coin_share / BASIS_POINTS
+      coin_recipients = @model.coin_recipient_count(@population, eligible)
       @summary = {
         "population" => @population, "eligible_count" => eligible, "cash_winners" => winners,
         "outside_count" => @population - eligible, "coin_recipients" => coin_recipients,

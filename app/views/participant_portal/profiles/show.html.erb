@@ -128,7 +128,7 @@
     </div>
 
     <!-- Student Information (shown only for guardians) -->
-    <% if @participant.guardian? %>
+    <% if @participant.guardian? && !supporting_participant? %>
       <% students = @participant.student_participants.includes(:user, :section) %>
       <% students.each do |st| %>
         <div class="col-12 col-lg-6">

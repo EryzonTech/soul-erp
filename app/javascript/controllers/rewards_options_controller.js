@@ -5,7 +5,7 @@ const selectAllSelector = "[data-reward-options-select-all]"
 const groupSelector = "[data-reward-options-group]"
 
 export default class extends Controller {
-  static targets = ["institutes", "assignments", "questions", "error", "trigger", "triggerChoice",
+  static targets = ["institutes", "assignments", "questions", "questionType", "questionCount", "error", "trigger", "triggerChoice",
     "overlapWarning", "campaignStart", "campaignEnd", "summary",
     "assignmentStatus"]
   static values = { url: String, today: String, assignmentGroups: Array }
@@ -74,7 +74,37 @@ export default class extends Controller {
     }
   }
 
+  filterQuestions() {
+    this.questionsTarget.querySelector("[data-reward-options-list]").scrollTop = 0
+    this.syncBulkSelections(this.questionsTarget)
+  }
+
+  syncQuestionFilter() {
+    const questions = Array.from(this.questionsTarget.querySelectorAll(optionSelector))
+    const types = new Set(questions.map(input => input.dataset.questionType))
+    const filter = this.questionTypeTarget
+    filter.disabled = questions.length === 0
+    if (!types.has(filter.value)) filter.value = ""
+    for (const option of filter.options) {
+      option.hidden = !!option.value && !types.has(option.value)
+      option.disabled = option.hidden
+    }
+
+    let shown = 0
+    let selected = 0
+    for (const input of questions) {
+      const match = !filter.value || input.dataset.questionType === filter.value
+      input.closest("label").hidden = !match
+      if (match) shown++
+      if (input.checked) selected++
+    }
+    this.questionCountTarget.textContent = questions.length ? `${shown} shown · ${selected} selected overall` : ""
+    this.questionsTarget.querySelector(selectAllSelector).nextElementSibling.textContent =
+      filter.value ? "Select all matching questions" : "Select all questions"
+  }
+
   syncBulkSelections(picker) {
+    if (picker === this.questionsTarget) this.syncQuestionFilter()
     const assignments = picker === this.assignmentsTarget
     for (const control of picker.querySelectorAll(selectAllSelector)) {
       const options = this.bulkOptions(picker, control)
@@ -102,6 +132,7 @@ export default class extends Controller {
   bulkOptions(picker, control) {
     const scope = control.closest(groupSelector) || picker
     const options = Array.from(scope.querySelectorAll(optionSelector))
+    if (picker === this.questionsTarget) return options.filter(option => !option.closest("label").hidden)
     if (picker !== this.assignmentsTarget) return options
 
     const startsOn = this.campaignStartTarget.value
@@ -122,7 +153,9 @@ export default class extends Controller {
     const list = new Intl.ListFormat("en", { type: "disjunction" })
     const assignments = this.selectedNames(this.assignmentsTarget)
     const singleAssignment = assignments.length === 1 ? assignments[0] : null
-    const loginTime = this.element.querySelector("#reward-login-time").value
+    const time = this.element.querySelector("#reward-login-time").value
+    const [hour, minute] = time.split(":")
+    const loginTime = time && `${Number(hour) % 12 || 12}:${minute} ${Number(hour) >= 12 ? "PM" : "AM"}`
     const activities = {
       first_login: "sign in for the first time that day",
       timed_login: `sign in for the first time ${loginTime ? `at or after ${loginTime} IST` : "after the chosen time"}`,
@@ -196,12 +229,15 @@ export default class extends Controller {
     const scrollTop = list.scrollTop
     let restoreFocus
     const items = groups.flatMap(({ id, label, options }) => {
-      const optionItems = options.map(([optionId, title, startsOn, endsOn, active]) => {
+      const optionItems = options.map(([optionId, title, ...metadata]) => {
         const item = itemTemplate.content.firstElementChild.cloneNode(true)
         const input = item.querySelector(optionSelector)
         input.value = String(optionId)
         input.checked = selected.has(input.value)
-        if (groupTemplate) {
+        if (picker === this.questionsTarget) {
+          input.dataset.questionType = metadata[0]
+        } else if (groupTemplate) {
+          const [startsOn, endsOn, active] = metadata
           input.dataset.startsOn = startsOn
           input.dataset.endsOn = endsOn
           input.dataset.assignmentActive = active
@@ -226,7 +262,7 @@ export default class extends Controller {
     empty.hidden = items.length > 0
     list.replaceChildren(...items, empty)
     this.syncBulkSelections(picker)
-    list.scrollTop = scrollTop
+    list.scrollTop = picker === this.questionsTarget ? 0 : scrollTop
     restoreFocus?.focus({ preventScroll: true })
   }
 }

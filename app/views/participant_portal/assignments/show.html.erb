@@ -75,7 +75,7 @@
           <% end %>
         </div>
 
-        <% unless @already_submitted %>
+        <% unless @already_submitted || supporting_participant? %>
           <%= button_to start_participant_portal_assignment_path(@assignment, date: @selected_date),
               class: "btn-start",
               form: { data: { turbo_frame: "_top" } } do %>

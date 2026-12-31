@@ -1,0 +1,5 @@
+<%= button_to path, method: :post, class: "btn btn-sm btn-outline-primary text-nowrap",
+    form: { class: "d-inline-block m-0", data: { turbo_frame: "_top",
+      turbo_confirm: "View #{name} at #{institute.name} as a participant? This visit is read-only and will be logged." } } do %>
+  <i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>Login as Participant
+<% end %>

@@ -114,13 +114,12 @@
                   </div>
                   <% if key == "timed_login" %>
                     <div class="col-md-6">
-                      <%= label_tag "reward-login-time", "Local login time", class: "form-label" %>
-                      <%= time_field_tag "#{prefix}[time]", options["time"], id: "reward-login-time", class: "form-control" %>
+                      <%= render "login_clock", name: "#{prefix}[time]", time: options["time"] %>
                     </div>
                   <% elsif key == "selected_question" %>
                     <div class="col-12">
                       <%= render "picker", target: "questions", label: "Selected questions", select_all: "Select all questions", name: "#{prefix}[question_ids][]",
-                        options: @questions.map { |question| [question.id, question.title] }, selected: options["question_ids"],
+                        options: @questions, selected: options["question_ids"],
                         empty: @version.assignment_ids.empty? ? "Link an assignment to see its questions." : "There are no questions for these assignments." %>
                     </div>
                   <% end %>

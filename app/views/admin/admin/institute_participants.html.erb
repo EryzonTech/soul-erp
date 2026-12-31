@@ -244,6 +244,7 @@
               <th>Type</th>
               <th>Section</th>
               <th>Status</th>
+              <th>Access</th>
             </tr>
           </thead>
           <tbody>
@@ -273,6 +274,12 @@
                     <span class="status-badge status-not-approved">
                       <i class="bi bi-x-circle-fill"></i>Not Approved
                     </span>
+                  <% end %>
+                </td>
+                <td data-label="Access">
+                  <% if p[:can_login_as] %>
+                    <%= render "shared/login_as_participant", name: p[:name], institute: @institute,
+                        path: admin_login_as_participant_path(@institute, p[:id], status: params[:status]) %>
                   <% end %>
                 </td>
               </tr>

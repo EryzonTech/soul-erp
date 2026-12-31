@@ -32,9 +32,10 @@ module ParticipantPortal
                                            .find(params[:id])
       @assignment = @submission_log.assignment
       @responses = if @submission_log.assignment_response_ids.present?
-                     AssignmentResponse.where(id: @submission_log.assignment_response_ids)
-                                       .includes(question: [ :options, :question_category ])
-                                       .order("questions.position ASC, questions.id ASC")
+                     current_participant.assignment_responses
+                                        .where(id: @submission_log.assignment_response_ids)
+                                        .includes(question: [ :options, :question_category ])
+                                        .order("questions.position ASC, questions.id ASC")
       else
                      current_participant.assignment_responses
                                         .where(assignment_id: @assignment.id, response_date: @submission_log.response_date.to_date)

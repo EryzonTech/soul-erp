@@ -51,7 +51,7 @@ module Admin
       def options
         response.headers["Cache-Control"] = "no-store"
         assignments = available_assignments(ids(params[:institute_ids]))
-        options = { questions: available_questions(assignments.where(id: ids(params[:assignment_ids]))).pluck(:id, :title) }
+        options = { questions: available_questions(assignments.where(id: ids(params[:assignment_ids]))) }
         unless params[:questions_only] == true
           options[:assignments] = request.post? ? assignment_groups(assignments) : assignments.pluck(:id, :title)
         end
@@ -199,6 +199,7 @@ module Admin
 
       def available_questions(assignments)
         Question.where(id: AssignmentQuestion.where(assignment_id: assignments.reselect(:id).reorder(nil)).select(:question_id)).order(:title, :id)
+          .pluck(:id, :title, :question_type)
       end
     end
   end

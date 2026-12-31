@@ -10,7 +10,9 @@
   </header>
 
   <div class="scratch-ticket-body">
-    <% if available %>
+    <% if available && supporting_participant? %>
+      <span>Unrevealed</span>
+    <% elsif available %>
       <%= button_to participant_portal_reveal_reward_card_path(card, request.query_parameters.slice("card_page", "money_page", "coins_page")),
         class: "scratch-card-open", data: { scratch_card_target: "opener", action: "click->scratch-card#open" },
         form: { data: { turbo: false } } do %>

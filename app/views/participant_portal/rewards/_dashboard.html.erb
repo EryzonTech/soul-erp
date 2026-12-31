@@ -1,12 +1,14 @@
 <% card_entries = @cards.map { |card| [card, card.status] } %>
 <% ready_count = card_entries.count { |_, status| status == "available" } %>
-<% latest_card_id = latest_available_reward_id %>
+<% latest_card_id = latest_available_reward_id unless supporting_participant? %>
 
 <header class="scratch-overview">
   <div class="scratch-hero">
     <div class="scratch-hero-copy">
       <h1>Scratch &amp; Win</h1>
-      <% if latest_card_id %>
+      <% if supporting_participant? %>
+        <p><%= pluralize(ready_count, "available card") %> on this page.</p>
+      <% elsif latest_card_id %>
         <p>A card is ready to reveal.</p>
         <%= link_to participant_portal_rewards_path(request.query_parameters.slice("money_page", "coins_page").merge(open_card: latest_card_id, anchor: "reward-card-list")),
           class: "scratch-hero-link", data: { action: "click->scratch-card#openLatest", card_id: latest_card_id } do %>

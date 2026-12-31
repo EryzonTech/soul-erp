@@ -37,23 +37,52 @@
           </div>
         </section>
 
-        <section class="reward-panel" aria-labelledby="cash-tiers">
+        <section class="reward-panel" aria-labelledby="participant-split">
           <header class="reward-panel-heading">
-            <h2 id="cash-tiers" class="h5">Cash tiers</h2>
+            <h2 id="participant-split" class="h5">Participant split</h2>
             <a href="#reward-model-preview" class="reward-model-preview-link">View preview <i class="bi bi-arrow-down" aria-hidden="true"></i></a>
           </header>
           <div class="reward-panel-body">
-            <div class="reward-model-winning-share">
-              <div>
-                <%= f.label :winning_share, "Total winning share (%)", class: "form-label" %>
-                <p id="reward-winning-share-help" class="form-text mb-0">The share of participants eligible for cash.</p>
+            <p class="form-text mt-0 mb-3" id="reward-share-help">Both percentages apply to everyone in the campaign. Each person gets one outcome.</p>
+            <% cash = @version.winning_share.to_i %>
+            <% coins = @version.participant_coin_share.to_i %>
+            <% available = reward_share(Rewards::BASIS_POINTS - cash) %>
+            <div class="row g-3">
+              <div class="col-12 col-md-4">
+                <%= f.label :winning_share, "Cash pool (%)", class: "form-label" %>
+                <%= f.number_field :winning_share, value: @raw_model&.fetch(:winning_share, nil) || reward_share(@version.winning_share),
+                  min: "0.01", max: 100, step: "0.01", required: true, class: "form-control", aria: { describedby: "reward-share-help" },
+                  data: { budget_input: true, rewards_budget_target: "cashShare" } %>
+                <p class="form-text mb-0">Cash tiers choose winners from this group.</p>
               </div>
-              <%= f.number_field :winning_share, value: @raw_model&.fetch(:winning_share, nil) || reward_share(@version.winning_share),
-                step: "0.01", min: "0.01", max: 100, class: "form-control", aria: { describedby: "reward-winning-share-help" },
-                data: { budget_input: true } %>
+              <div class="col-12 col-md-4">
+                <%= f.label :coin_share, "Coin winners (%)", class: "form-label" %>
+                <%= f.number_field :coin_share, value: @raw_model&.fetch(:coin_share, nil) || reward_share(coins),
+                  min: 0, max: available, step: "0.01", required: true, class: "form-control", aria: { describedby: "reward-share-help reward-coin-limit" },
+                  data: { budget_input: true, rewards_budget_target: "coinShare" } %>
+                <button type="button" class="reward-remaining-share" data-action="rewards-budget#useRemaining"
+                  data-rewards-budget-target="remaining" hidden>Use remaining <%= available %>%</button>
+              </div>
+              <div class="col-12 col-md-4" data-rewards-budget-target="coinField" <%= "hidden" if coins.zero? %>>
+                <%= f.label :coin_amount, "Coins per winner", class: "form-label" %>
+                <%= f.number_field :coin_amount, value: @raw_model&.fetch(:coin_amount, nil) || @version.coin_amount,
+                  min: 1, step: 1, class: "form-control", data: { budget_input: true } %>
+              </div>
             </div>
-            <p class="form-text reward-model-tier-help">Each tier takes its winner share from the cash-eligible group that remains.</p>
-            <%= reward_field_errors(@version.errors, :winning_share, :outcomes) if @form_errors %>
+            <p id="reward-coin-limit" class="reward-coin-limit mb-0" data-rewards-budget-target="limitHint" role="status">
+              <%= "Up to #{available}% of all participants can receive coins." if cash.positive? %>
+            </p>
+            <%= reward_field_errors(@version.errors, :winning_share, :coin_share, :coin_amount) if @form_errors %>
+          </div>
+        </section>
+
+        <section class="reward-panel" aria-labelledby="cash-tiers">
+          <header class="reward-panel-heading">
+            <h2 id="cash-tiers" class="h5">Cash tiers</h2>
+          </header>
+          <div class="reward-panel-body">
+            <p class="form-text mt-0 mb-2">Each tier picks winners from the people left in the cash pool. Set the last tier to 100% to give everyone left a cash prize.</p>
+            <%= reward_field_errors(@version.errors, :outcomes) if @form_errors %>
             <div class="reward-model-tier-list">
               <div class="reward-model-tier-head" aria-hidden="true">
                 <span>Tier name</span><span>Winner share (%)</span><span>Budget share (%)</span>
@@ -78,26 +107,6 @@
           </div>
         </section>
 
-        <section class="reward-panel" aria-labelledby="non-cash-outcomes">
-          <header class="reward-panel-heading"><h2 id="non-cash-outcomes" class="h5">Coins and Better Luck</h2></header>
-          <div class="reward-panel-body">
-            <p class="form-text mt-0 mb-3" id="reward-coin-share-help">Outside the cash-eligible group, participants who receive zero coins get Better Luck Next Time.</p>
-            <div class="row g-3">
-              <div class="col-sm-6">
-                <%= f.label :coin_share, "Coin recipients (%)", class: "form-label" %>
-                <%= f.number_field :coin_share, value: @raw_model&.fetch(:coin_share, nil) || reward_share(@version.coin_share),
-                  step: "0.01", min: 0, max: 100, class: "form-control", aria: { describedby: "reward-coin-share-help" },
-                  data: { budget_input: true, rewards_budget_target: "coinShare" } %>
-              </div>
-              <div class="col-sm-6" data-rewards-budget-target="coinField" <%= "hidden" if @version.coin_share.to_i.zero? %>>
-                <%= f.label :coin_amount, "Coins per recipient", class: "form-label" %>
-                <%= f.number_field :coin_amount, value: @raw_model&.fetch(:coin_amount, nil) || @version.coin_amount,
-                  min: 1, step: 1, class: "form-control", data: { budget_input: true } %>
-              </div>
-            </div>
-            <%= reward_field_errors(@version.errors, :coin_share, :coin_amount) if @form_errors %>
-          </div>
-        </section>
       </div>
 
       <section class="reward-panel reward-budget-preview-panel" id="reward-model-preview" aria-labelledby="cash-model-preview">
@@ -109,13 +118,13 @@
           <div class="row g-2">
             <div class="col-12">
               <%= label_tag :sample_population, "Sample participants", class: "form-label" %>
-              <%= number_field_tag :sample_population, @sample_population, min: 1, max: 1_000_000, step: 1, class: "form-control",
+              <%= number_field_tag :sample_population, @sample_population || 100, min: 1, max: 1_000_000, step: 1, class: "form-control",
                 data: { budget_input: true, rewards_budget_target: "samplePopulation" } %>
             </div>
           </div>
-          <p class="form-text">Preview the full model budget using a sample participant count.</p>
+          <p class="form-text">Change the group size to see how many people receive each outcome.</p>
           <div class="reward-model-preview-actions">
-            <button type="button" class="btn reward-admin-button" data-action="rewards-budget#loadExample">Load example</button>
+            <button type="button" class="btn reward-admin-button" data-action="rewards-budget#loadExample">Try 200 participants</button>
             <button type="submit" class="btn reward-admin-button" formnovalidate data-rewards-budget-target="manualPreview"
               formaction="<%= preview_admin_rewards_models_path(anchor: "reward-model-preview") %>">Preview</button>
           </div>

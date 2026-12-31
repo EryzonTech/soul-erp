@@ -732,11 +732,6 @@
               <span>Dashboard</span>
             <% end %>
 
-            <%= link_to admin_rewards_root_path, class: "nav-link #{'active' if controller_path.start_with?('admin/rewards/')}" do %>
-              <i class="bi bi-gift"></i>
-              <span>Scratch &amp; Win</span>
-            <% end %>
-
             <%= link_to admin_institutes_path, class: "nav-link #{'active' if active_link?('institutes')}" do %>
               <i class="bi bi-building"></i>
               <span>Institutes</span>
@@ -755,6 +750,11 @@
             <%= link_to admin_question_categories_path, class: "nav-link #{'active' if active_link?('question_categories') || active_link?('category_questions')}" do %>
               <i class="bi bi-journal-bookmark"></i>
               <span>Question Categories</span>
+            <% end %>
+
+            <%= link_to admin_rewards_root_path, class: "nav-link #{'active' if controller_path.start_with?('admin/rewards/')}" do %>
+              <i class="bi bi-gift"></i>
+              <span>Scratch &amp; Win</span>
             <% end %>
 
             <%= link_to admin_question_imports_path, class: "nav-link #{'active' if active_link?('question_imports')}" do %>

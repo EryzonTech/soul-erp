@@ -15,7 +15,7 @@ module Admin
       def new
         @record = ::Rewards::Model.new(distribution: "budgeted")
         @version = @record.versions.build(status: "draft", coin_share: 0,
-          outcomes: [ { "category" => "Jackpot", "budget_share" => 10_000 } ])
+          outcomes: [ { "category" => "Jackpot", "winner_share" => 10_000, "budget_share" => 10_000 } ])
         render :form
       end
 
@@ -39,7 +39,7 @@ module Admin
         version = source.current_version
         record = ::Rewards::Model.new(distribution: "budgeted")
         record.save_version!(name: "Copy of #{version.name}".truncate(120), status: "draft", description: version.description,
-          outcomes: version.outcomes, winning_share: version.winning_share, coin_share: version.coin_share,
+          outcomes: version.outcomes, winning_share: version.winning_share, coin_share: version.participant_coin_share,
           budget_rupees: version.budget_rupees, coin_amount: version.coin_amount, actor: current_user)
         redirect_to edit_admin_rewards_model_path(record), notice: "Draft reward model copied.", status: :see_other
       end
@@ -59,7 +59,7 @@ module Admin
           %i[budget_rupees winning_share coin_share coin_amount].flat_map { |attribute| @version.errors.where(attribute) }
         ).map(&:full_message)
         distribution = nil
-        if messages.empty? && (@sample_budget.present? || @sample_population.present?)
+        if messages.empty? && @sample_budget.present?
           population = parse_scaled(@sample_population, 1)
           budget = @version.budget_rupees
           messages << "Enter a sample size from 1 to 1,000,000." unless population&.between?(1, 1_000_000)
@@ -90,6 +90,7 @@ module Admin
         @raw_model = attributes
         @version.assign_attributes(winning_share: parse_scaled(attributes[:winning_share], 100),
           coin_share: parse_scaled(attributes[:coin_share], 100), coin_amount: parse_scaled(attributes[:coin_amount], 1))
+        @version.coin_amount = nil if @version.coin_share == 0
       end
 
       def budget_tiers

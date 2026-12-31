@@ -334,6 +334,7 @@ module Admin
           name: p.user.full_name,
           participant_type: p.participant_type,
           section: p.section&.name,
+          can_login_as: ParticipantSupportSession.eligible?(current_user, p, @institute),
           active: p.user.active?
         }
       end

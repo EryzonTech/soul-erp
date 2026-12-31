@@ -1,7 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 
 export default class extends Controller {
-  static targets = ["tiers", "template", "add", "share", "total", "coinShare", "coinField",
+  static targets = ["tiers", "template", "add", "share", "total", "cashShare", "coinShare", "coinField", "remaining", "limitHint",
     "sampleBudget", "samplePopulation", "preview", "previewPanel", "manualPreview", "population", "selectedModel", "budgetField",
     "scheduleOption", "dateHint", "manualHint", "autoHint", "daily", "schedule", "week", "day", "scheduleTotal", "budgetHint", "split"]
   static values = { url: String, campaign: Boolean, locked: Boolean }
@@ -11,7 +11,9 @@ export default class extends Controller {
     if (this.hasManualPreviewTarget) this.manualPreviewTarget.hidden = true
     this.mainModel = this.hasSelectedModelTarget ? this.selectedModelTarget.value : ""
     this.syncFields()
-    if (this.campaignValue && !this.lockedValue && this.dailyTarget.checked) this.queuePreview()
+    const showSchedule = this.campaignValue && !this.lockedValue && this.dailyTarget.checked
+    const showSample = this.hasSampleBudgetTarget && this.sampleBudgetTarget.value && this.samplePopulationTarget.value
+    if (showSchedule || showSample) this.queuePreview()
   }
 
   disconnect() {
@@ -70,6 +72,38 @@ export default class extends Controller {
     day.querySelector("select").focus()
     this.syncSchedule()
     this.queuePreview()
+  }
+
+  useRemaining() {
+    this.coinShareTarget.value = this.coinShareTarget.max
+    this.syncFields()
+    this.queuePreview()
+    if (!this.coinFieldTarget.hidden) this.coinFieldTarget.querySelector("input").focus()
+  }
+
+  syncParticipantSplit() {
+    const cash = Math.round(this.cashShareTarget.valueAsNumber * 100)
+    const coins = Math.round(this.coinShareTarget.valueAsNumber * 100) || 0
+    const validCash = this.cashShareTarget.value !== "" && this.cashShareTarget.validity.valid
+    const limit = validCash ? 10000 - cash : 10000
+    const withCoins = coins > 0
+    this.coinShareTarget.max = String(limit / 100)
+    this.coinFieldTarget.hidden = !withCoins
+    const amount = this.coinFieldTarget.querySelector("input")
+    amount.disabled = !withCoins
+    amount.required = withCoins
+    this.remainingTarget.hidden = !validCash || limit === 0 || coins === limit
+    this.remainingTarget.textContent = `Use remaining ${limit / 100}%`
+    this.limitHintTarget.classList.toggle("text-danger", coins > limit)
+    if (!validCash) {
+      this.limitHintTarget.textContent = "Enter a cash pool percentage to see how much is available for coins."
+    } else if (coins > limit) {
+      this.limitHintTarget.textContent = `Coin winners can be at most ${limit / 100}%. Cash and coins must fit within 100%.`
+    } else {
+      const unassigned = (limit - coins) / 100
+      const rest = unassigned > 0 ? ` · ${unassigned}% go straight to Better Luck` : ""
+      this.limitHintTarget.textContent = `${cash / 100}% cash pool · ${coins / 100}% coins${rest}`
+    }
   }
 
   loadExample() {
@@ -147,9 +181,7 @@ export default class extends Controller {
       return
     }
 
-    const withCoins = this.coinShareTarget.valueAsNumber > 0
-    this.coinFieldTarget.hidden = !withCoins
-    this.coinFieldTarget.querySelector("input").disabled = !withCoins
+    this.syncParticipantSplit()
     const rows = Array.from(this.tiersTarget.children)
     this.addTarget.disabled = rows.length >= 100
     rows.forEach((row, index) => {

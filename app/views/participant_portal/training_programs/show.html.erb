@@ -180,6 +180,8 @@
                 </div>
                 <p class="feedback-content"><%= participant_feedback.content %></p>
               </div>
+            <% elsif supporting_participant? %>
+              <p>No feedback submitted.</p>
             <% else %>
               <div class="feedback-empty">
                 <% if @training_program.has_registered_attendance?(current_participant) %>

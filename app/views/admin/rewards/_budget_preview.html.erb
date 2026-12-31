@@ -10,7 +10,7 @@
     <p class="mb-2"><strong><%= total_budget %></strong> across <%= pluralize(summary.fetch("days").size, "earning day") %></p>
     <div class="reward-table-wrap reward-daily-preview" role="region" aria-label="Daily allocations" tabindex="0">
       <table class="table table-sm align-middle mb-0">
-        <thead><tr><th>Date</th><th>Model</th><th>Roster</th><th>Cash winners</th><th>Coin winners</th><th>Budget</th></tr></thead>
+        <thead><tr><th>Date</th><th>Model</th><th>Participants</th><th>Cash winners</th><th>Coin winners</th><th>Better Luck</th><th>Budget</th></tr></thead>
         <tbody>
           <% summary.fetch("days").each do |row| %>
             <tr>
@@ -19,13 +19,14 @@
               <td><%= row.fetch("population") %></td>
               <td><%= row.fetch("cash_winners") %></td>
               <td><%= row.fetch("coin_recipients") %></td>
+              <td><%= row.fetch("better_luck") %></td>
               <td><%= reward_rupees(row.fetch("allocated_rupees")) %></td>
             </tr>
           <% end %>
         </tbody>
         <tfoot>
           <tr>
-            <th scope="row" colspan="5">Total budget</th>
+            <th scope="row" colspan="6">Total budget</th>
             <td><%= total_budget %></td>
           </tr>
         </tfoot>
@@ -34,7 +35,7 @@
   </div>
 <% elsif summary %>
   <% population = summary.fetch("population") %>
-  <% breakdown = { "Cash" => summary.fetch("cash_winners"), "Coins" => summary.fetch("coin_recipients"), "Better Luck" => summary.fetch("better_luck") } %>
+  <% breakdown = { "Cash winners" => summary.fetch("cash_winners"), "Coin winners" => summary.fetch("coin_recipients"), "Better Luck" => summary.fetch("better_luck") } %>
   <div class="reward-budget-preview" data-budget-allocated="<%= summary.fetch("allocated_rupees") if messages.empty? %>">
     <div class="reward-budget-overview">
       <% if model_preview && messages.empty? %>
@@ -42,17 +43,30 @@
           <span>Total cash</span><strong><%= reward_rupees(summary.fetch("allocated_rupees")) %></strong>
         </div>
       <% end %>
-      <p class="small mb-2"><strong><%= number_with_delimiter(population) %> participants</strong>
-        <span class="reward-budget-eligible"> · <%= number_with_delimiter(summary.fetch("eligible_count")) %> cash-eligible</span></p>
+      <p class="small mb-2"><strong><%= number_with_delimiter(population) %> participants</strong> · One outcome per person</p>
       <div class="reward-budget-distribution" aria-hidden="true">
         <% breakdown.each_value do |count| %><span style="flex-grow: <%= count %>"></span><% end %>
       </div>
       <dl class="reward-budget-legend">
         <% breakdown.each do |label, count| %>
-          <div><dt><%= label %></dt><dd><%= number_with_delimiter(count) %></dd></div>
+          <div>
+            <dt><%= label %></dt>
+            <dd><%= number_with_delimiter(count) %>
+              <small><%= number_to_percentage(100.0 * count / population, precision: 2, strip_insignificant_zeros: true) %></small>
+            </dd>
+          </div>
         <% end %>
       </dl>
     </div>
+    <% unawarded = summary.fetch("eligible_count") - summary.fetch("cash_winners") %>
+    <% if unawarded.positive? %>
+      <p class="small mb-3">The cash tiers awarded prizes to <strong><%= number_with_delimiter(summary.fetch("cash_winners")) %> of <%= number_with_delimiter(summary.fetch("eligible_count")) %></strong>
+        people in the cash pool. The remaining <%= number_with_delimiter(unawarded) %> received Better Luck.</p>
+    <% end %>
+    <% if summary.fetch("coin_recipients").positive? %>
+      <p class="small mb-3"><strong><%= number_with_delimiter(summary.fetch("total_coins")) %> coins total</strong>
+        · <%= pluralize(summary.fetch("coin_recipients"), "winner") %> × <%= pluralize(summary.fetch("coin_amount"), "coin") %> each</p>
+    <% end %>
     <div class="reward-table-wrap" role="region" tabindex="0" aria-label="Cash tier payouts">
       <table class="table table-sm align-middle mb-0 reward-budget-table">
         <thead><tr><th scope="col">Cash tier</th><th scope="col">Winners</th><th scope="col">Allocation</th><th scope="col">Payout breakdown</th></tr></thead>
@@ -85,10 +99,6 @@
     </div>
     <% if summary.fetch("cash_winners").positive? && summary.fetch("tiers").any? { |tier| tier.fetch("winners").zero? } %>
       <p class="small text-muted mt-2 mb-0">Cash for tiers with zero winners is shared across the tiers with winners.</p>
-    <% end %>
-    <% if summary.fetch("coin_recipients").positive? %>
-      <p class="small mt-3 mb-0"><strong><%= number_with_delimiter(summary.fetch("total_coins")) %> coins total</strong>
-        · <%= number_with_delimiter(summary.fetch("coin_amount")) %> per recipient</p>
     <% end %>
   </div>
 <% elsif messages.empty? %>
