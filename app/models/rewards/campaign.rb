@@ -14,6 +14,28 @@ module Rewards
       versions.order(created_at: :desc, id: :desc).first
     end
 
+    def in_use?
+      version_ids = versions.pluck(:id)
+      BudgetPlan.where(campaign_id: id).exists? ||
+        Card.where(campaign_id: id).exists? ||
+        (version_ids.any? && Match.where(campaign_version_id: version_ids).exists?)
+    end
+
+    def delete_if_unused!(actor:)
+      Setting.with_configuration_lock do
+        lock!
+        if in_use?
+          errors.add(:base, "Cannot delete this campaign because it has a reserved budget plan or issued cards. Pause it instead.")
+          return false
+        end
+
+        Audit.record!(actor: actor, subject: self, action: "delete", details: { name: name })
+        CampaignVersion.where(campaign_id: id).delete_all
+        destroy!
+        true
+      end
+    end
+
     def save_version!(attributes, actor:, expected_version_id: nil)
       Setting.with_configuration_lock(requires_new: block_given?) do
         if persisted?

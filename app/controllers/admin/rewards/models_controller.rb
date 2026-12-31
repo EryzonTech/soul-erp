@@ -3,8 +3,20 @@ module Admin
     class ModelsController < Admin::BaseController
       def index
         @models = ::Rewards::Model.budgeted.order(:name, :id).page(params[:page]).per(30)
+        model_ids = @models.map(&:id)
+        @versions = ::Rewards::ModelVersion.where(model_id: model_ids).order(:id).index_by(&:model_id)
+        @deletable_model_ids = ::Rewards::Model.where(id: model_ids).reject(&:in_use?).map(&:id).to_set
         template_codes = ::Rewards::TemplateModels::PRESETS.keys
         @templates_missing = ::Rewards::Model.budgeted.where(template_code: template_codes).count < template_codes.size
+      end
+
+      def destroy
+        model = ::Rewards::Model.budgeted.find(params[:id])
+        if model.delete_if_unused!(actor: current_user)
+          redirect_to admin_rewards_models_path, notice: "Reward model deleted.", status: :see_other
+        else
+          redirect_to admin_rewards_models_path, alert: model.errors.full_messages.to_sentence, status: :see_other
+        end
       end
 
       def install_templates

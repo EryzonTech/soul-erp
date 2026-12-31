@@ -5,8 +5,19 @@ module Admin
 
       def index
         @campaigns = ::Rewards::Campaign.order(id: :desc).page(params[:page]).per(30)
-        @versions = ::Rewards::CampaignVersion.latest.where(campaign_id: @campaigns.select(:id))
+        campaign_ids = @campaigns.map(&:id)
+        @versions = ::Rewards::CampaignVersion.latest.where(campaign_id: campaign_ids)
           .includes(model_version: :model).index_by(&:campaign_id)
+        @deletable_campaign_ids = ::Rewards::Campaign.where(id: campaign_ids).reject(&:in_use?).map(&:id).to_set
+      end
+
+      def destroy
+        campaign = ::Rewards::Campaign.find(params[:id])
+        if campaign.delete_if_unused!(actor: current_user)
+          redirect_to admin_rewards_root_path, notice: "Campaign deleted.", status: :see_other
+        else
+          redirect_to admin_rewards_root_path, alert: campaign.errors.full_messages.to_sentence, status: :see_other
+        end
       end
 
       def new

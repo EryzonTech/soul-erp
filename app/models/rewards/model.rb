@@ -17,6 +17,32 @@ module Rewards
       versions.order(id: :desc).first
     end
 
+    def in_use?
+      version_ids = versions.pluck(:id)
+      return false if version_ids.empty?
+
+      version_strings = version_ids.map(&:to_s)
+      CampaignVersion.where(
+        "model_version_id IN (?) OR EXISTS (SELECT 1 FROM jsonb_each_text(calendar) AS entry WHERE entry.value IN (?))",
+        version_ids, version_strings
+      ).exists? || Card.where(model_version_id: version_ids).exists? || Match.where(model_version_id: version_ids).exists?
+    end
+
+    def delete_if_unused!(actor:)
+      Setting.with_configuration_lock do
+        lock!
+        if in_use?
+          errors.add(:base, "Cannot delete this reward model because it is used by a campaign or issued card. Set its status to Inactive instead.")
+          return false
+        end
+
+        Audit.record!(actor: actor, subject: self, action: "delete", details: { name: name })
+        ModelVersion.where(model_id: id).delete_all
+        destroy!
+        true
+      end
+    end
+
     def save_version!(name:, status:, description:, outcomes:, actor:, expected_version_id: nil,
       budget_rupees: nil, winning_share: nil, coin_share: nil, coin_amount: nil)
       Setting.with_configuration_lock do
