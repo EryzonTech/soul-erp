@@ -184,3 +184,7 @@ Certificate lifecycle supports:
   - User progress is preserved upon validation failure by reading values from the `@responses` parameter hash across all question types (text, checkbox, radio, rating, dropdown, date/time, yes/no).
 - **Aligned Turbo Stream Layouts**: The `_daily_assignments.html.erb` partial was modernized to use the premium glassmorphism layout, ensuring consistent styling when loading date-specific assignments asynchronously.
 - **Improved Test suite & Fixtures**: Rebuilt and corrected legacy fixture files (`trainers.yml`, `users.yml`, `training_programs.yml`, `participants.yml`, etc.) to run cleanly with `bin/rails test`.
+
+## Staging Deployment
+
+Pushes to the `staging` branch automatically deploy to `/home/ubuntu/apps/soul-erp-staging` via [staging-deploy.yml](.github/workflows/staging-deploy.yml).
