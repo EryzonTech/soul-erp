@@ -64,10 +64,10 @@
             <details class="reward-eligibility">
               <summary><i class="bi bi-info-circle" aria-hidden="true"></i> Who is eligible?</summary>
               <ul class="mb-0">
-                <li>Participants need an active participant profile and account in the same active, selected institute. Deleted accounts and profiles are excluded.</li>
-                <li>They must be assigned directly or belong to a linked section through their user account. Each person counts once across all linked assignments.</li>
-                <li>Assignments must be active and overlap the remaining earning window. Each daily roster includes assignments starting by that date.</li>
-                <li>Activation fixes the roster. Participants must still have access when they complete an earning activity.</li>
+                <li><strong>Active participants</strong> in the selected institutes (deleted or inactive accounts are excluded).</li>
+                <li><strong>Assigned to a linked assignment</strong> directly or through their section. Each person is counted only once.</li>
+                <li><strong>Open assignments only:</strong> linked assignments must be active and match your campaign dates.</li>
+                <li><strong>Locked at activation:</strong> when you activate the campaign, the participant list is saved. Participants still need access when they complete an activity to earn a reward.</li>
               </ul>
             </details>
             <p class="form-text mt-3 mb-0">Link assignments to award cards for starting, submitting, or answering selected questions.</p>
@@ -189,22 +189,46 @@
       <div>
         <div class="row g-3 mb-4">
           <div class="col-md-6">
-            <%= f.label :description, class: "form-label" %>
+            <div class="reward-field-label mb-1">
+              <%= f.label :description, class: "form-label mb-0" %>
+              <span class="reward-field-info" tabindex="0" role="button" aria-label="About description">
+                <i class="bi bi-info-circle" aria-hidden="true"></i>
+                <span class="reward-info-tooltip" role="tooltip">Optional overview of this campaign. Shown to participants under "How to earn" and inside each card's "Campaign rules".</span>
+              </span>
+            </div>
             <%= f.text_area :description, rows: 2, class: "form-control" %>
             <%= reward_field_errors(@field_errors, :description) %>
           </div>
           <div class="col-md-6">
-            <%= f.label :rules, "Participant-visible rules", class: "form-label" %>
+            <div class="reward-field-label mb-1">
+              <%= f.label :rules, "Participant-visible rules", class: "form-label mb-0" %>
+              <span class="reward-field-info" tabindex="0" role="button" aria-label="About participant-visible rules">
+                <i class="bi bi-info-circle" aria-hidden="true"></i>
+                <span class="reward-info-tooltip" role="tooltip">Extra terms shown to participants. Appears under "How to earn" and inside each card's "Campaign rules".</span>
+              </span>
+            </div>
             <%= f.text_area :rules, rows: 2, class: "form-control" %>
             <%= reward_field_errors(@field_errors, :rules) %>
           </div>
           <div class="col-md-6">
-            <%= f.label :reveal_by, "Reveal deadline", class: "form-label" %>
+            <div class="reward-field-label mb-1">
+              <%= f.label :reveal_by, "Reveal deadline", class: "form-label mb-0" %>
+              <span class="reward-field-info" tabindex="0" role="button" aria-label="About reveal deadline">
+                <i class="bi bi-info-circle" aria-hidden="true"></i>
+                <span class="reward-info-tooltip" role="tooltip">Last day participants can reveal cards (until end of day, IST). Shown on unrevealed cards as "Reveal by…". After this date, cards expire and cannot be claimed. Leave blank for no expiry.</span>
+              </span>
+            </div>
             <%= f.date_field :reveal_by, class: "form-control" %>
             <%= reward_field_errors(@field_errors, :reveal_by) %>
           </div>
           <div class="col-md-6">
-            <%= f.label :daily_cap, "Daily cards per participant", class: "form-label" %>
+            <div class="reward-field-label mb-1">
+              <%= f.label :daily_cap, "Daily cards per participant", class: "form-label mb-0" %>
+              <span class="reward-field-info" tabindex="0" role="button" aria-label="About daily cards per participant">
+                <i class="bi bi-info-circle" aria-hidden="true"></i>
+                <span class="reward-info-tooltip" role="tooltip">Maximum cards one participant can earn per day across all activities in this campaign. Shown under "How to earn". Leave blank for no daily limit.</span>
+              </span>
+            </div>
             <%= f.number_field :daily_cap, min: 1, max: 10000, class: "form-control" %>
             <%= reward_field_errors(@field_errors, :daily_cap) %>
           </div>

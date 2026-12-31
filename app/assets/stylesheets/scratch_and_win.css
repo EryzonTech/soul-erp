@@ -202,11 +202,93 @@
 }
 .reward-picker label:has(input:disabled) { color: var(--reward-muted); cursor: default; }
 .reward-picker label:has(input:disabled):hover { background: transparent; border-color: transparent; }
+.reward-picker-group-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+}
+.reward-no-match-info {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  color: var(--reward-muted);
+  font-size: .875rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.reward-no-match-info:hover,
+.reward-no-match-info:focus-visible {
+  color: var(--reward-accent);
+  outline: none;
+}
+.reward-info-tooltip {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  width: 240px;
+  padding: .55rem .7rem;
+  border-radius: .5rem;
+  background: var(--reward-ink, #1f2430);
+  color: #fff;
+  font-size: .78rem;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, .18);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-2px);
+  transition: opacity .15s ease, transform .15s ease;
+}
+.reward-no-match-info:hover .reward-info-tooltip,
+.reward-no-match-info:focus-visible .reward-info-tooltip,
+.reward-no-match-info:focus-within .reward-info-tooltip,
+.reward-field-info:hover .reward-info-tooltip,
+.reward-field-info:focus-visible .reward-info-tooltip,
+.reward-field-info:focus-within .reward-info-tooltip {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+.reward-field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+}
+.reward-field-info {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  color: var(--reward-muted);
+  font-size: .875rem;
+  font-weight: 400;
+  line-height: 1;
+  cursor: pointer;
+}
+.reward-field-info:hover,
+.reward-field-info:focus-visible {
+  color: var(--reward-accent);
+  outline: none;
+}
+.reward-field-info .reward-info-tooltip {
+  top: auto;
+  bottom: calc(100% + 6px);
+  right: auto;
+  left: 0;
+  width: 260px;
+  transform: translateY(2px);
+}
 .reward-picker-group {
   border: 1px solid var(--reward-border);
   border-radius: .6rem;
   background: #fff;
-  overflow: hidden;
+}
+.reward-picker-group:hover,
+.reward-picker-group:focus-within {
+  position: relative;
+  z-index: 20;
 }
 .reward-picker-group + .reward-picker-group { margin-top: .45rem; }
 .reward-picker-group-heading {
@@ -218,6 +300,7 @@
   padding: .45rem .7rem;
   background: var(--reward-subtle);
   border-bottom: 1px solid var(--reward-border);
+  border-radius: .55rem .55rem 0 0;
 }
 .reward-picker-group-heading strong { font-size: .85rem; font-weight: 700; color: var(--reward-ink); overflow-wrap: anywhere; }
 .reward-picker-group-heading label { padding: .2rem .45rem; font-size: .82rem; font-weight: 600; }

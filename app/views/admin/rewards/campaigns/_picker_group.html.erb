@@ -2,11 +2,17 @@
   <div class="reward-picker-group" data-reward-options-group="<%= group[:id] %>" role="group" aria-label="<%= group[:label] %>">
     <div class="reward-picker-group-heading">
       <strong data-reward-options-group-label><%= group[:label] %></strong>
-      <label>
-        <input type="checkbox" class="form-check-input" data-reward-options-select-all
-          aria-label="Select all assignments for <%= group[:label] %>" disabled>
-        <span>Select all</span>
-      </label>
+      <div class="reward-picker-group-actions">
+        <label>
+          <input type="checkbox" class="form-check-input" data-reward-options-select-all
+            aria-label="Select all assignments for <%= group[:label] %>" disabled>
+          <span>Select all</span>
+        </label>
+        <span class="reward-no-match-info" data-reward-no-match-info hidden tabindex="0" role="button" aria-label="Why are there no matching assignments?">
+          <i class="bi bi-info-circle" aria-hidden="true"></i>
+          <span class="reward-info-tooltip" role="tooltip" data-reward-no-match-tooltip></span>
+        </span>
+      </div>
     </div>
     <div data-reward-options-group-items>
 <% end %>

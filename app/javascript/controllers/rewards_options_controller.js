@@ -187,8 +187,18 @@ export default class extends Controller {
       control.disabled = options.length === 0
       control.checked = options.length > 0 && selected === options.length
       control.indeterminate = selected > 0 && !control.checked
-      if (assignments && control.closest(groupSelector)) {
-        control.nextElementSibling.textContent = options.length === 0 ? "No matching assignments" : "Select all"
+      const group = control.closest(groupSelector)
+      if (assignments && group) {
+        const noMatches = options.length === 0
+        control.nextElementSibling.textContent = noMatches ? "No matching assignments" : "Select all"
+        const info = group.querySelector("[data-reward-no-match-info]")
+        const tooltip = group.querySelector("[data-reward-no-match-tooltip]")
+        if (info && tooltip) {
+          info.hidden = !noMatches
+          if (noMatches) {
+            tooltip.textContent = this.groupNoMatchReason(group)
+          }
+        }
       }
     }
     if (assignments) this.updateAssignmentStatus()
@@ -213,6 +223,37 @@ export default class extends Controller {
     const [, , cutoff] = [this.todayValue, startsOn, endsOn].sort()
     return options.filter(option => option.dataset.assignmentActive === "true" && option.dataset.endsOn >= cutoff &&
       (!endsOn || option.dataset.startsOn <= endsOn))
+  }
+
+  groupNoMatchReason(group) {
+    const startsOn = this.campaignStartTarget.value
+    const endsOn = this.campaignEndTarget.value
+    if (startsOn && endsOn && endsOn < startsOn) {
+      return "The campaign end date must be on or after the start date."
+    }
+
+    const options = Array.from(group.querySelectorAll(optionSelector))
+    if (options.length === 0) return "No assignments found for this institute."
+
+    const [, , cutoff] = [this.todayValue, startsOn, endsOn].sort()
+    const cutoffLabel = cutoff === endsOn && endsOn ? `the campaign's last day (${cutoff})`
+      : cutoff === startsOn && startsOn ? `the campaign's first day (${cutoff})`
+      : `today (${cutoff})`
+    const reasons = []
+    if (options.some(o => o.dataset.assignmentActive !== "true")) {
+      reasons.push("are inactive")
+    }
+    if (options.some(o => o.dataset.endsOn && o.dataset.endsOn < cutoff)) {
+      reasons.push(`already ended before ${cutoffLabel}`)
+    }
+    if (endsOn && options.some(o => o.dataset.startsOn && o.dataset.startsOn > endsOn)) {
+      reasons.push(`start after the campaign ends (${endsOn})`)
+    }
+
+    if (reasons.length === 0) {
+      return "No assignments are active for the selected campaign dates."
+    }
+    return `You can only link active assignments that stay open through ${cutoffLabel}. These assignments ${reasons.join(" or ")}. Extend their end date or pick an active assignment.`
   }
 
   bulkOptions(picker, control) {
