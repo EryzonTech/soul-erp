@@ -712,3 +712,244 @@ html:has(.scratch-dialog[open]) { overflow: hidden; }
   .scratch-hero-ticket-front, .scratch-foil canvas { transition: none; }
   .scratch-progress::-webkit-progress-value { transition: none; }
 }
+
+/* Today's winners */
+.scratch-winners {
+  display: grid;
+  gap: 1rem;
+  padding: clamp(1rem, 2.2vw, 1.45rem);
+  border: 1px solid var(--scratch-border);
+  border-radius: 1.25rem;
+  background: linear-gradient(180deg, #ffffff 0%, #fcf9ff 100%);
+  box-shadow: 0 .35rem 1.25rem rgb(43 20 88 / 5%);
+}
+.scratch-winners-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .85rem 1.25rem;
+}
+.scratch-winners-title {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+}
+.scratch-winners-icon {
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: .85rem;
+  background: linear-gradient(135deg, #5729bb, #bd3cb6);
+  color: var(--scratch-gold);
+  font-size: 1.2rem;
+  flex: 0 0 auto;
+  box-shadow: 0 .3rem .75rem rgb(87 41 187 / 22%);
+}
+.scratch-winners-title h2 {
+  margin: 0;
+  font-size: clamp(1.15rem, 2vw, 1.35rem);
+  font-weight: 800;
+  letter-spacing: -.02em;
+}
+.scratch-winners-title p {
+  margin: .1rem 0 0;
+  font-size: .84rem;
+  color: var(--scratch-muted);
+}
+.scratch-winners-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+}
+.scratch-winners-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .35rem .7rem;
+  border-radius: 999px;
+  border: 1px solid var(--scratch-border);
+  background: #fff;
+  font-size: .82rem;
+  color: var(--scratch-ink);
+  font-variant-numeric: tabular-nums;
+}
+.scratch-winners-stat--cash { background: #ecfdf5; border-color: #b7f0d4; color: #0e6245; }
+.scratch-winners-stat--coins { background: #fff8e6; border-color: #f9dfa0; color: #8c5206; }
+
+.scratch-winners-empty {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+  padding: 1rem 1.15rem;
+  border-radius: .95rem;
+  border: 1px dashed var(--scratch-border);
+  background: #faf7ff;
+}
+.scratch-winners-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 50%;
+  background: #efe7fb;
+  color: var(--scratch-purple);
+  font-size: 1.1rem;
+  flex: 0 0 auto;
+}
+.scratch-winners-empty p { margin: .15rem 0 0; font-size: .875rem; color: var(--scratch-muted); }
+
+.scratch-winners-podium {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: .75rem;
+}
+.scratch-podium-card {
+  display: grid;
+  gap: .7rem;
+  padding: .95rem 1rem;
+  border-radius: 1rem;
+  border: 1px solid var(--scratch-border);
+  background: #fff;
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.scratch-podium-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 .45rem 1.1rem rgb(43 20 88 / 8%);
+}
+.scratch-podium-card--rank-1 {
+  border-color: #f2cf66;
+  background: linear-gradient(155deg, #fffdf4 0%, #fff6d9 100%);
+}
+.scratch-podium-card--rank-2 {
+  border-color: #d6c8f5;
+  background: linear-gradient(155deg, #ffffff 0%, #f4effe 100%);
+}
+.scratch-podium-card--rank-3 {
+  border-color: #f7c3da;
+  background: linear-gradient(155deg, #ffffff 0%, #fff1f7 100%);
+}
+.scratch-podium-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.scratch-rank-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  padding: .2rem .55rem;
+  border-radius: 999px;
+  font-size: .76rem;
+  font-weight: 750;
+  background: rgb(43 20 88 / 8%);
+  color: var(--scratch-ink);
+}
+.scratch-podium-card--rank-1 .scratch-rank-badge { background: #fde68a; color: #78350f; }
+.scratch-podium-card--rank-2 .scratch-rank-badge { background: #e8defc; color: #43208f; }
+.scratch-podium-card--rank-3 .scratch-rank-badge { background: #fbd5e5; color: #8c1d52; }
+.scratch-tier-pill {
+  padding: .18rem .55rem;
+  border-radius: 999px;
+  font-size: .74rem;
+  font-weight: 650;
+  background: rgb(255 255 255 / 85%);
+  border: 1px solid rgb(43 20 88 / 12%);
+  color: var(--scratch-ink);
+}
+.scratch-podium-person {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  min-width: 0;
+}
+.scratch-avatar {
+  display: grid;
+  place-items: center;
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #5729bb, #8a4be8);
+  color: #fff;
+  font-size: .82rem;
+  font-weight: 750;
+  flex: 0 0 auto;
+}
+.scratch-avatar--sm { width: 2rem; height: 2rem; font-size: .75rem; }
+.scratch-person-meta {
+  display: grid;
+  gap: .1rem;
+  min-width: 0;
+}
+.scratch-person-meta strong {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  font-size: .94rem;
+  font-weight: 700;
+  color: var(--scratch-ink);
+  overflow-wrap: anywhere;
+}
+.scratch-person-meta span {
+  font-size: .78rem;
+  color: var(--scratch-muted);
+  overflow-wrap: anywhere;
+}
+.scratch-you-pill {
+  padding: .1rem .45rem;
+  border-radius: 999px;
+  background: var(--scratch-purple);
+  color: #fff;
+  font-size: .68rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+.scratch-winner--self {
+  outline: 2px solid var(--scratch-purple);
+  outline-offset: -2px;
+}
+.scratch-podium-prize { display: flex; align-items: center; }
+.scratch-prize-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .3rem .7rem;
+  border-radius: .6rem;
+  font-size: .88rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.scratch-prize-pill--money { background: #dcfce7; color: #0f5132; }
+.scratch-prize-pill--coins { background: #fef3c7; color: #854d0e; }
+
+.scratch-winners-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: .45rem;
+}
+.scratch-winner-row {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  padding: .6rem .8rem;
+  border-radius: .75rem;
+  border: 1px solid var(--scratch-border);
+  background: #fff;
+}
+.scratch-winner-row .scratch-person-meta { flex: 1 1 auto; }
+.scratch-winner-rank {
+  min-width: 1.75rem;
+  font-size: .8rem;
+  font-weight: 700;
+  color: var(--scratch-muted);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 575px) {
+  .scratch-winners-podium { grid-template-columns: 1fr; }
+  .scratch-winner-row { flex-wrap: wrap; }
+}

@@ -1,0 +1,116 @@
+<% winners = local_assigns[:winners] || [] %>
+<% summary = local_assigns[:summary] || { winners_count: 0, cash_total: 0, coins_total: 0 } %>
+<% current_wallet = local_assigns[:current_wallet] %>
+
+<section class="scratch-winners" aria-labelledby="scratch-todays-winners">
+  <header class="scratch-winners-header">
+    <div class="scratch-winners-title">
+      <span class="scratch-winners-icon" aria-hidden="true"><i class="bi bi-trophy-fill"></i></span>
+      <div>
+        <h2 id="scratch-todays-winners">Today&rsquo;s winners</h2>
+        <p><%= l(Rewards::ZONE.today, format: "%A, %d %b") %> &middot; Live institute leaderboard</p>
+      </div>
+    </div>
+    <% if summary[:winners_count].positive? %>
+      <div class="scratch-winners-stats" aria-label="Today's winning summary">
+        <span class="scratch-winners-stat">
+          <i class="bi bi-people-fill" aria-hidden="true"></i>
+          <strong><%= number_with_delimiter(summary[:winners_count]) %></strong> <%= "winner".pluralize(summary[:winners_count]) %>
+        </span>
+        <% if summary[:cash_total].positive? %>
+          <span class="scratch-winners-stat scratch-winners-stat--cash">
+            <i class="bi bi-cash-stack" aria-hidden="true"></i>
+            <strong><%= reward_amount(summary[:cash_total], "money") %></strong> won
+          </span>
+        <% end %>
+        <% if summary[:coins_total].positive? %>
+          <span class="scratch-winners-stat scratch-winners-stat--coins">
+            <i class="bi bi-coin" aria-hidden="true"></i>
+            <strong><%= number_with_delimiter(summary[:coins_total]) %></strong> <%= "coin".pluralize(summary[:coins_total]) %>
+          </span>
+        <% end %>
+      </div>
+    <% end %>
+  </header>
+
+  <% if winners.empty? %>
+    <div class="scratch-winners-empty">
+      <span class="scratch-winners-empty-icon" aria-hidden="true"><i class="bi bi-stars"></i></span>
+      <div>
+        <strong>Be the first winner today!</strong>
+        <p>Complete an eligible activity and scratch your card to appear on today&rsquo;s board.</p>
+      </div>
+    </div>
+  <% else %>
+    <% podium = winners.first(3) %>
+    <% others = winners.drop(3) %>
+
+    <div class="scratch-winners-podium">
+      <% podium.each_with_index do |card, index| %>
+        <% is_self = current_wallet && card.wallet_id == current_wallet.id %>
+        <% initials = card.wallet.participant_name.split.first(2).map { |part| part[0]&.upcase }.join.presence || "P" %>
+        <article class="scratch-podium-card scratch-podium-card--rank-<%= index + 1 %> <%= "scratch-winner--self" if is_self %>">
+          <div class="scratch-podium-top">
+            <span class="scratch-rank-badge" aria-label="Rank <%= index + 1 %>">
+              <i class="bi bi-award-fill" aria-hidden="true"></i> #<%= index + 1 %>
+            </span>
+            <% if card.category.present? %>
+              <span class="scratch-tier-pill"><%= card.category %></span>
+            <% end %>
+          </div>
+          <div class="scratch-podium-person">
+            <span class="scratch-avatar" aria-hidden="true"><%= initials %></span>
+            <div class="scratch-person-meta">
+              <strong>
+                <%= card.wallet.participant_name %>
+                <% if is_self %><span class="scratch-you-pill">You</span><% end %>
+              </strong>
+              <span><%= card.campaign_version.name %> &middot; <%= card.scratched_at.in_time_zone(Rewards::ZONE).strftime("%l:%M %p").strip %></span>
+            </div>
+          </div>
+          <div class="scratch-podium-prize">
+            <span class="scratch-prize-pill scratch-prize-pill--<%= card.outcome_type %>">
+              <% if card.outcome_type == "money" %>
+                <i class="bi bi-cash-coin" aria-hidden="true"></i> <%= reward_amount(card.amount, "money") %>
+              <% else %>
+                <i class="bi bi-coin" aria-hidden="true"></i> <%= pluralize(card.amount, "coin") %>
+              <% end %>
+            </span>
+          </div>
+        </article>
+      <% end %>
+    </div>
+
+    <% if others.any? %>
+      <ul class="scratch-winners-list">
+        <% others.each_with_index do |card, index| %>
+          <% rank = index + 4 %>
+          <% is_self = current_wallet && card.wallet_id == current_wallet.id %>
+          <% initials = card.wallet.participant_name.split.first(2).map { |part| part[0]&.upcase }.join.presence || "P" %>
+          <li class="scratch-winner-row <%= "scratch-winner--self" if is_self %>">
+            <span class="scratch-winner-rank">#<%= rank %></span>
+            <span class="scratch-avatar scratch-avatar--sm" aria-hidden="true"><%= initials %></span>
+            <div class="scratch-person-meta">
+              <strong>
+                <%= card.wallet.participant_name %>
+                <% if is_self %><span class="scratch-you-pill">You</span><% end %>
+              </strong>
+              <span>
+                <%= card.campaign_version.name %>
+                <% if card.category.present? %> &middot; <%= card.category %><% end %>
+                &middot; <%= card.scratched_at.in_time_zone(Rewards::ZONE).strftime("%l:%M %p").strip %>
+              </span>
+            </div>
+            <span class="scratch-prize-pill scratch-prize-pill--<%= card.outcome_type %>">
+              <% if card.outcome_type == "money" %>
+                <%= reward_amount(card.amount, "money") %>
+              <% else %>
+                <%= pluralize(card.amount, "coin") %>
+              <% end %>
+            </span>
+          </li>
+        <% end %>
+      </ul>
+    <% end %>
+  <% end %>
+</section>

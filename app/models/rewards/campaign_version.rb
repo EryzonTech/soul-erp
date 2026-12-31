@@ -55,46 +55,39 @@ module Rewards
     end
 
     def schedule_key(date)
-      ((date - starts_on).to_i % 28 + 1).to_s
+      ((date - starts_on).to_i + 1).to_s
     end
 
     attr_reader :budget_split
 
     def apply_model_budget
       # Activated campaigns retain their original reservations, including older multi-model plans.
+      if daily_schedule?
+        self.model_version_id = nil
+        @budget_split = ModelBudgetSplit.new(self, reserved: campaign&.budget_plan&.campaign_version)
+        self.daily_budgets = daily_budgets.merge(@budget_split.amounts) if @budget_split.amounts.any?
+        self.budget_rupees = @budget_split.total || scheduled_total
+        return
+      end
+
       @budget_split = ModelBudgetSplit.new(self, reserved: campaign&.budget_plan&.campaign_version)
       if budget_split.automatic?
-        if daily_schedule?
-          self.budget_rupees = nil
-          self.daily_budgets = budget_split.amounts
-          self.budget_rupees = budget_split.total if budget_split.errors.empty? && budget_split.amounts.any?
-        else
-          if budget_rupees_before_type_cast.present? && (!valid_budget_rupees? || budget_rupees != model_version.budget_rupees)
-            errors.add(:budget_rupees, "must match the selected model budget")
-          end
-          self.budget_rupees = model_version.budget_rupees
+        if budget_rupees_before_type_cast.present? && (!valid_budget_rupees? || budget_rupees != model_version.budget_rupees)
+          errors.add(:budget_rupees, "must match the selected model budget")
         end
-      elsif daily_schedule?
-        self.budget_rupees = scheduled_total
+        self.budget_rupees = model_version.budget_rupees
       end
     end
 
     def scheduled_total
-      split = budget_split || ModelBudgetSplit.new(self)
-      return split.total if split.automatic? && split.errors.empty? && split.amounts.any?
-      return if split.automatic?
-
       return unless starts_on && ends_on && ends_on >= starts_on
 
-      cycles, remainder = ((ends_on - starts_on).to_i + 1).divmod(28)
-      (1..28).sum do |day|
-        occurrences = cycles + (day <= remainder ? 1 : 0)
-        next 0 if occurrences.zero?
-
+      duration = (ends_on - starts_on).to_i + 1
+      (1..duration).sum do |day|
         amount = daily_budgets[day.to_s]
         return unless amount.is_a?(Integer) && amount.positive?
 
-        amount * occurrences
+        amount
       end
     end
 
@@ -117,7 +110,7 @@ module Rewards
     end
 
     def budgeted?
-      model_version&.model&.distribution == "budgeted"
+      daily_schedule? || model_version&.model&.distribution == "budgeted"
     end
 
     def valid_budget_rupees?
@@ -273,11 +266,19 @@ module Rewards
     def validate_model_versions
       return if status == "inactive"
 
-      if (status == "active" || daily_schedule?) && model_version_id.nil?
+      if daily_schedule?
+        if status == "active" && starts_on && ends_on && ends_on >= starts_on
+          duration = (ends_on - starts_on).to_i + 1
+          active_slots = (1..duration).map(&:to_s)
+          if active_slots.any? { |slot| calendar[slot].blank? }
+            errors.add(:calendar, "must select a reward model for every scheduled day")
+          end
+        end
+      elsif status == "active" && model_version_id.nil?
         errors.add(:model_version, "is required")
       end
-      if calendar.keys.any? { |day| !day.match?(/\A(?:[1-9]|1\d|2[0-8])\z/) }
-        errors.add(:calendar, "supports only days 1 through 28")
+      if calendar.keys.any? { |day| !day.match?(/\A[1-9]\d*\z/) }
+        errors.add(:calendar, "supports only positive day numbers")
       end
       errors.add(:calendar, "requires a daily schedule") if calendar.any? && !daily_schedule?
       ids = (calendar.values + [ model_version_id ]).compact.uniq
@@ -293,12 +294,12 @@ module Rewards
 
     def validate_budget_configuration
       budget_split.errors.each { |message| errors.add(:daily_budgets, message) }
-      if budget_overrides.present? && (!daily_schedule? || !budget_split.automatic?)
-        errors.add(:daily_budgets, "require a scheduled model with a saved budget")
+      if budget_overrides.present? && !daily_schedule?
+        errors.add(:daily_budgets, "require a daily schedule")
       end
       if daily_schedule?
-        if daily_budgets.any? { |key, value| !key.match?(/\A(?:[1-9]|1\d|2[0-8])\z/) || !value.is_a?(Integer) || !value.between?(1, MAX_BUDGET_RUPEES) }
-          errors.add(:daily_budgets, "must be positive whole rupees for days 1 to 28")
+        if daily_budgets.any? { |key, value| !key.match?(/\A[1-9]\d*\z/) || !value.is_a?(Integer) || !value.between?(1, MAX_BUDGET_RUPEES) }
+          errors.add(:daily_budgets, "must be positive whole rupees for each scheduled day")
         end
         if status == "active" && budget_rupees.nil?
           errors.add(:daily_budgets, "must cover every earning day")

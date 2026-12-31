@@ -1,16 +1,60 @@
 <% groups = local_assigns.fetch(:groups) { [{ options: options }] } %>
 <% selected_ids = Array(selected).to_set %>
 <fieldset class="reward-picker" data-rewards-options-target="<%= target %>" data-action="change->rewards-options#changePicker">
-  <legend class="form-label"><%= label %></legend>
+  <legend class="form-label"><%= label %> <span class="text-muted fw-normal" data-reward-options-selected-count>(<%= selected_ids.size %>)</span></legend>
   <% if target == "questions" %>
-    <div class="reward-question-filter">
-      <label for="reward-question-type" class="form-label mb-0">Question type</label>
-      <select id="reward-question-type" class="form-select form-select-sm" data-rewards-options-target="questionType"
-        data-action="change->rewards-options#filterQuestions">
-        <option value="">All question types</option>
-        <%= options_for_select(Question.question_types.keys.map { |type| [type.titleize, type] }) %>
-      </select>
-      <span class="small text-muted" role="status" data-rewards-options-target="questionCount"></span>
+    <div class="reward-question-filters">
+      <div class="reward-question-filter-grid">
+        <div class="reward-question-search">
+          <label for="reward-question-search" class="visually-hidden">Search questions</label>
+          <input id="reward-question-search" type="search" class="form-control form-control-sm"
+            placeholder="Search questions…" data-rewards-options-target="questionSearch"
+            data-action="input->rewards-options#filterQuestions">
+        </div>
+        <div>
+          <label for="reward-question-type" class="visually-hidden">Question type</label>
+          <select id="reward-question-type" class="form-select form-select-sm" data-rewards-options-target="questionType"
+            data-action="change->rewards-options#filterQuestions">
+            <option value="">All question types</option>
+            <%= options_for_select(Question.question_types.keys.map { |type| [type.titleize, type] }) %>
+          </select>
+        </div>
+        <div>
+          <label for="reward-question-assignment" class="visually-hidden">Assignment</label>
+          <select id="reward-question-assignment" class="form-select form-select-sm" data-rewards-options-target="questionAssignment"
+            data-action="change->rewards-options#filterQuestions">
+            <option value="">All assignments</option>
+          </select>
+        </div>
+        <div>
+          <label for="reward-question-institute" class="visually-hidden">Institute</label>
+          <select id="reward-question-institute" class="form-select form-select-sm" data-rewards-options-target="questionInstitute"
+            data-action="change->rewards-options#filterQuestions">
+            <option value="">All institutes</option>
+          </select>
+        </div>
+        <div>
+          <label for="reward-question-category" class="visually-hidden">Category</label>
+          <select id="reward-question-category" class="form-select form-select-sm" data-rewards-options-target="questionCategory"
+            data-action="change->rewards-options#filterQuestions">
+            <option value="">All categories</option>
+          </select>
+        </div>
+        <div>
+          <label for="reward-question-required" class="visually-hidden">Requirement</label>
+          <select id="reward-question-required" class="form-select form-select-sm" data-rewards-options-target="questionRequired"
+            data-action="change->rewards-options#filterQuestions">
+            <option value="">Required &amp; optional</option>
+            <option value="1">Required only</option>
+            <option value="0">Optional only</option>
+          </select>
+        </div>
+      </div>
+      <div class="reward-question-filter-meta">
+        <span class="small text-muted" role="status" data-rewards-options-target="questionCount"></span>
+        <button type="button" class="btn btn-link btn-sm p-0 reward-question-reset"
+          data-rewards-options-target="questionReset" data-action="click->rewards-options#resetQuestionFilters" hidden>Reset filters</button>
+      </div>
     </div>
   <% end %>
   <label class="reward-picker-select-all">

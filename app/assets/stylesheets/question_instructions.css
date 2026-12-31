@@ -31,3 +31,11 @@
   background: #151515;
   border-radius: .55rem;
 }
+.question-instructions .instruction-audio {
+  margin: .6rem 0;
+}
+.question-instructions .instruction-audio audio {
+  display: block;
+  width: 100%;
+  max-width: 32rem;
+}

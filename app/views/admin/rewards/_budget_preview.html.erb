@@ -5,29 +5,97 @@
   </ul>
 <% end %>
 <% if summary&.key?("days") %>
+  <% days = summary.fetch("days") %>
   <% total_budget = reward_rupees(summary.fetch("allocated_rupees")) %>
-  <div data-budget-allocated="<%= summary.fetch("allocated_rupees") %>">
-    <p class="mb-2"><strong><%= total_budget %></strong> across <%= pluralize(summary.fetch("days").size, "earning day") %></p>
+  <% total_cash = days.sum { |r| r.fetch("cash_winners").to_i } %>
+  <% total_coins = days.sum { |r| r.fetch("coin_recipients").to_i } %>
+  <div class="reward-daily-preview-wrap" data-budget-allocated="<%= summary.fetch("allocated_rupees") %>">
+    <div class="reward-daily-summary">
+      <div class="reward-daily-summary-stat">
+        <span>Total budget</span>
+        <strong><%= total_budget %></strong>
+      </div>
+      <div class="reward-daily-summary-stat">
+        <span>Earning days</span>
+        <strong><%= pluralize(days.size, "day") %></strong>
+      </div>
+      <div class="reward-daily-summary-stat">
+        <span>Cash winners</span>
+        <strong><%= number_with_delimiter(total_cash) %></strong>
+      </div>
+      <div class="reward-daily-summary-stat">
+        <span>Coin winners</span>
+        <strong><%= number_with_delimiter(total_coins) %></strong>
+      </div>
+    </div>
+    <% if summary["model_allocations"].present? %>
+      <div class="reward-model-pills">
+        <% summary["model_allocations"].each_with_index do |item, idx| %>
+          <% fixed_days = item.fetch("days") - item.fetch("open_days") %>
+          <% remaining = item.fetch("budget") - item.fetch("fixed_total") %>
+          <span class="reward-model-pill" data-color="<%= idx % 7 %>">
+            <span class="reward-model-pill-dot" aria-hidden="true"></span>
+            <strong><%= item.fetch("name") %></strong>
+            <span>
+              <% if item.fetch("manual") %>
+                <%= reward_rupees(item.fetch("budget")) %> across <%= pluralize(item.fetch("days"), "day") %> (manual)
+              <% elsif item["open_days"].to_i.zero? %>
+                <%= reward_rupees(item.fetch("budget")) %> fixed across <%= pluralize(item.fetch("days"), "day") %>
+              <% elsif item["fixed_total"].to_i.positive? %>
+                <%= reward_rupees(item.fetch("budget")) %> total:
+                <%= reward_rupees(item.fetch("fixed_total")) %> fixed (<%= pluralize(fixed_days, "day") %>) ·
+                <%= reward_rupees(remaining) %> ÷ <%= pluralize(item.fetch("open_days"), "auto day") %> =
+                <strong><%= reward_rupees(item.fetch("base")) %><%= "–#{reward_rupees(item.fetch("base") + 1)}" if item.fetch("extra").positive? %>/day</strong>
+              <% else %>
+                <%= reward_rupees(item.fetch("budget")) %> ÷ <%= pluralize(item.fetch("days"), "day") %> =
+                <strong><%= reward_rupees(item.fetch("base")) %><%= "–#{reward_rupees(item.fetch("base") + 1)}" if item.fetch("extra").positive? %>/day</strong>
+              <% end %>
+            </span>
+          </span>
+        <% end %>
+      </div>
+    <% end %>
+    <% model_colors = (summary["model_allocations"] || []).each_with_index.to_h { |item, idx| [item.fetch("version_id"), idx % 7] } %>
     <div class="reward-table-wrap reward-daily-preview" role="region" aria-label="Daily allocations" tabindex="0">
-      <table class="table table-sm align-middle mb-0">
-        <thead><tr><th>Date</th><th>Model</th><th>Participants</th><th>Cash winners</th><th>Coin winners</th><th>Better Luck</th><th>Budget</th></tr></thead>
+      <table class="table align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Model</th>
+            <th>Day budget</th>
+            <th>Participants</th>
+            <th>Cash winners</th>
+            <th>Coins</th>
+            <th>Better Luck</th>
+          </tr>
+        </thead>
         <tbody>
-          <% summary.fetch("days").each do |row| %>
+          <% days.each do |row| %>
+            <% color_idx = model_colors.fetch(row.fetch("model_version_id"), 0) %>
             <tr>
-              <th scope="row"><%= Date.iso8601(row.fetch("date")).strftime("%a %d %b") %></th>
-              <td><%= row.fetch("model") %> · v<%= row.fetch("model_version_id") %></td>
-              <td><%= row.fetch("population") %></td>
-              <td><%= row.fetch("cash_winners") %></td>
-              <td><%= row.fetch("coin_recipients") %></td>
-              <td><%= row.fetch("better_luck") %></td>
-              <td><%= reward_rupees(row.fetch("allocated_rupees")) %></td>
+              <th scope="row"><%= Date.iso8601(row.fetch("date")).strftime("%a, %d %b") %></th>
+              <td>
+                <span class="reward-model-pill reward-model-pill--sm" data-color="<%= color_idx %>">
+                  <span class="reward-model-pill-dot" aria-hidden="true"></span>
+                  <strong><%= row.fetch("model") %></strong>
+                </span>
+              </td>
+              <td><span class="reward-stat-pill reward-stat-pill--budget"><%= reward_rupees(row.fetch("allocated_rupees")) %></span></td>
+              <td><strong><%= number_with_delimiter(row.fetch("population")) %></strong></td>
+              <td><span class="reward-stat-pill reward-stat-pill--cash"><%= number_with_delimiter(row.fetch("cash_winners")) %></span></td>
+              <td><span class="reward-stat-pill reward-stat-pill--coins"><%= number_with_delimiter(row.fetch("coin_recipients")) %></span></td>
+              <td><span class="reward-stat-pill reward-stat-pill--muted"><%= number_with_delimiter(row.fetch("better_luck")) %></span></td>
             </tr>
           <% end %>
         </tbody>
         <tfoot>
           <tr>
-            <th scope="row" colspan="6">Total budget</th>
+            <th scope="row" colspan="2">Total across <%= pluralize(days.size, "day") %></th>
             <td><%= total_budget %></td>
+            <td>—</td>
+            <td><%= number_with_delimiter(total_cash) %></td>
+            <td><%= number_with_delimiter(total_coins) %></td>
+            <td>—</td>
           </tr>
         </tfoot>
       </table>

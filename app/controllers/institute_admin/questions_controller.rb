@@ -307,6 +307,7 @@ module InstituteAdmin
         if attributes[:instructions_json].present?
           attributes.delete(:description)
           attributes[:instruction_editor] = QuestionImage.new(current_user, current_institute.id)
+          attributes[:instruction_audio_editor] = QuestionAudio.new(current_user, current_institute.id)
         end
       end
     end

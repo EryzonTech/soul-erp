@@ -10,6 +10,7 @@ module ParticipantPortal
       "assignments" => %w[index show],
       "certificates" => %w[index show],
       "instruction_images" => %w[show],
+      "instruction_audios" => %w[show],
       "profiles" => %w[show],
       "questions" => %w[index show],
       "responses" => %w[index show],

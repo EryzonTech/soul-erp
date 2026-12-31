@@ -1,13 +1,33 @@
 <% split = @version.budget_split %>
-<% if split&.automatic? && @version.daily_schedule? %>
+<% if @version.daily_schedule? && split %>
   <% if split.errors.any? %>
-    <p class="text-danger mb-0"><%= split.errors.to_sentence %></p>
-  <% elsif split.open_days %>
-    <div class="reward-allocation">
-      <span>Fixed <strong><%= reward_rupees(split.fixed_total) %></strong></span>
-      <span>Shared across <%= pluralize(split.open_days, "day") %> <strong><%= reward_rupees(split.total - split.fixed_total) %></strong></span>
-      <% if split.open_days.positive? %>
-        <span>Per automatic day <strong><%= reward_rupees(split.base) %><%= "–#{reward_rupees(split.base + 1)}" if split.extra.positive? %></strong></span>
+    <p class="text-danger mb-0 mt-2"><%= split.errors.to_sentence %></p>
+  <% elsif split.model_allocations.any? %>
+    <div class="reward-model-pills mt-2">
+      <% split.model_allocations.each_with_index do |item, idx| %>
+        <% fixed_days = item.fetch("days") - item.fetch("open_days") %>
+        <% remaining = item.fetch("budget") - item.fetch("fixed_total") %>
+        <span class="reward-model-pill reward-model-pill--sm" data-color="<%= idx % 7 %>">
+          <span class="reward-model-pill-dot" aria-hidden="true"></span>
+          <strong><%= item.fetch("name") %></strong>
+          <% if item.fetch("manual") %>
+            <span><%= reward_rupees(item.fetch("budget")) %> manual (<%= pluralize(item.fetch("days"), "day") %>)</span>
+          <% elsif item["open_days"].to_i.zero? %>
+            <span><%= reward_rupees(item.fetch("budget")) %> fixed (<%= pluralize(item.fetch("days"), "day") %>)</span>
+          <% elsif item["fixed_total"].to_i.positive? %>
+            <span>
+              <%= reward_rupees(item.fetch("budget")) %>:
+              <%= reward_rupees(item.fetch("fixed_total")) %> fixed (<%= fixed_days %>d) ·
+              <%= reward_rupees(remaining) %> ÷ <%= item.fetch("open_days") %> =
+              <strong><%= reward_rupees(item.fetch("base")) %><%= "–#{reward_rupees(item.fetch("base") + 1)}" if item.fetch("extra").positive? %>/day</strong>
+            </span>
+          <% else %>
+            <span>
+              <%= reward_rupees(item.fetch("budget")) %> ÷ <%= item.fetch("days") %> =
+              <strong><%= reward_rupees(item.fetch("base")) %><%= "–#{reward_rupees(item.fetch("base") + 1)}" if item.fetch("extra").positive? %>/day</strong>
+            </span>
+          <% end %>
+        </span>
       <% end %>
     </div>
   <% end %>

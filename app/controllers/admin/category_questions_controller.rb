@@ -148,6 +148,7 @@ module Admin
         if attributes[:instructions_json].present?
           attributes.delete(:description)
           attributes[:instruction_editor] = QuestionImage.new(current_user, nil)
+          attributes[:instruction_audio_editor] = QuestionAudio.new(current_user, nil)
         end
       end
     end

@@ -245,4 +245,25 @@ class QuestionImporterTest < ActiveSupport::TestCase
     assert_equal 3, q2.options.count
     assert_equal ["Red", "Green", "Blue"], q2.options.pluck(:text)
   end
+
+  test "converts imported descriptions with links and markdown into rich instructions_delta" do
+    csv = <<~CSV
+      Question Title / Statement,Display Name (Optional),From Day,To Day,Description / Instructions (Optional),Question Type,Required Question,Active Question
+      Rich Import,Rich,1,30,"Read [**this guide**](https://example.com/guide) and watch https://youtu.be/abcdefghijk.",short_answer,Yes,Yes
+    CSV
+
+    import = QuestionImport.create!(question_category: @category)
+    attach_csv(import, csv)
+
+    assert_difference "Question.count", 1 do
+      assert QuestionImporter.new(import).process!
+    end
+
+    q = Question.find_by!(title: "Rich Import")
+    assert_not_nil q.instructions_delta
+    ops = q.instructions_delta["ops"]
+    assert_includes ops, { "insert" => "this guide", "attributes" => { "link" => "https://example.com/guide", "bold" => true } }
+    assert_includes ops, { "insert" => "https://youtu.be/abcdefghijk", "attributes" => { "link" => "https://youtu.be/abcdefghijk" } }
+    assert_equal "Read this guide (https://example.com/guide) and watch https://youtu.be/abcdefghijk.", q.description
+  end
 end

@@ -2,6 +2,8 @@
   <%= render "rewards/errors", messages: @form_errors %>
   <% model_options = @model_versions.map { |version| ["#{version.name} · version #{version.id}", version.id,
     { data: { model_budget: version.budget_rupees } }] } %>
+  <% ag_model_ids = @model_versions.select { |v| v.model.template_code.in?(%w[A B C D E F G]) }
+    .sort_by { |v| v.model.template_code }.map(&:id) %>
   <% budgeted = @version.model_version.present? %>
   <% locked = @budget_plan.present? %>
   <%= form_with model: @version, scope: :reward_campaign,
@@ -10,6 +12,7 @@
       data: { controller: "rewards-options rewards-budget",
         action: "change->rewards-options#updateSummary change->rewards-budget#changed input->rewards-budget#changed",
         rewards_budget_url_value: preview_admin_rewards_campaigns_path, rewards_budget_campaign_value: true, rewards_budget_locked_value: locked,
+        rewards_budget_ag_models_value: ag_model_ids.to_json,
         rewards_options_url_value: options_admin_rewards_campaigns_path,
         rewards_options_assignment_groups_value: (locked ? nil : @available_assignment_groups),
         rewards_options_today_value: Rewards::ZONE.today.iso8601 } do |f| %>
@@ -145,17 +148,17 @@
         </header>
         <div class="reward-panel-body">
           <% if locked %><p class="small text-muted">The model, schedule, budget, earning dates, and assignment roster were fixed at first activation.</p><% end %>
-          <div class="row g-3">
+          <div class="row g-3" data-rewards-budget-target="singleModelSection">
             <div class="col-sm-6">
               <%= f.label :model_version_id, "Reward model", class: "form-label" %>
               <%= f.select :model_version_id, options_for_select(model_options, @version.model_version_id),
-                { include_blank: "Choose a reward model" }, disabled: locked,
+                { include_blank: "Choose a reward model" }, disabled: locked || @version.daily_schedule?,
                 class: "form-select", data: { budget_input: true, rewards_budget_target: "selectedModel" } %>
               <% if model_options.empty? %>
                 <p class="form-text mb-0"><%= link_to "Create or activate a reward model", admin_rewards_models_path %> before activating the campaign.</p>
               <% end %>
             </div>
-            <div class="col-sm-6" data-rewards-budget-target="budgetField" <%= "hidden" if !budgeted %>>
+            <div class="col-sm-6" data-rewards-budget-target="budgetField" <%= "hidden" if !budgeted || @version.daily_schedule? %>>
               <%= f.label :budget_rupees, "Total cash budget (₹)", class: "form-label" %>
               <%= f.number_field :budget_rupees, value: @version.budget_rupees_before_type_cast, min: 1, step: 1,
                 readonly: @version.model_version&.budget_rupees.present?, disabled: locked || !budgeted || @version.daily_schedule?, class: "form-control", data: { budget_input: true } %>
@@ -164,13 +167,14 @@
             </div>
           </div>
           <%= reward_field_errors(@field_errors, :model_version) %>
-          <div class="form-check mt-3" data-rewards-budget-target="scheduleOption" <%= "hidden" unless budgeted %>>
-            <%= f.check_box :daily_schedule, include_hidden: false, disabled: locked || !budgeted, class: "form-check-input",
+          <div class="form-check mt-3 pt-3 border-top" data-rewards-budget-target="scheduleOption">
+            <%= f.check_box :daily_schedule, include_hidden: false, disabled: locked, class: "form-check-input",
               data: { budget_input: true, rewards_budget_target: "daily" } %>
             <%= f.label :daily_schedule, "Set a model and budget for each day", class: "form-check-label fw-semibold" %>
+            <p class="form-text mt-1 mb-0">Independent of the single reward model above. Assigns a model per day and splits each model’s budget across its days.</p>
           </div>
-          <%= render "daily_schedule", locked: locked, model_options: model_options %>
-          <div class="reward-campaign-budget-preview" data-rewards-budget-target="previewPanel" <%= "hidden" unless budgeted %>>
+          <%= render "daily_schedule", locked: locked, model_options: model_options, ag_model_ids: ag_model_ids %>
+          <div class="reward-campaign-budget-preview" data-rewards-budget-target="previewPanel" <%= "hidden" unless budgeted || @version.daily_schedule? %>>
             <h3 class="h6 mt-3"><%= locked ? "Reserved distribution" : "Distribution preview" %></h3>
             <div data-rewards-budget-target="preview" aria-live="polite">
               <%= render "admin/rewards/budget_preview", **@budget_preview %>

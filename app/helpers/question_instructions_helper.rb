@@ -28,9 +28,20 @@ module QuestionInstructionsHelper
       attributes = op.fetch("attributes", {})
       insert = op["insert"]
       if insert.is_a?(Hash)
-        image = insert.fetch("questionImage")
-        line << tag.img(src: instruction_image_url_for(portal, question_id, image["id"]),
-          alt: image["alt"], loading: "lazy")
+        if insert.key?("questionImage")
+          image = insert.fetch("questionImage")
+          line << tag.img(src: instruction_image_url_for(portal, question_id, image["id"]),
+            alt: image["alt"], loading: "lazy")
+        elsif insert.key?("questionAudio")
+          audio = insert.fetch("questionAudio")
+          player = tag.audio(
+            controls: true,
+            preload: "metadata",
+            src: instruction_audio_url_for(portal, question_id, audio["id"]),
+            aria: { label: audio["title"].presence || "Audio instruction" }
+          )
+          line << tag.div(player, class: "instruction-audio")
+        end
         next
       end
 
@@ -61,6 +72,14 @@ module QuestionInstructionsHelper
       participant_portal_instruction_image_path(question_id, id)
     else
       public_send("#{portal}_instruction_image_path", id, question_id: question_id)
+    end
+  end
+
+  def instruction_audio_url_for(portal, question_id, id)
+    if portal == :participant_portal
+      participant_portal_instruction_audio_path(question_id, id)
+    else
+      public_send("#{portal}_instruction_audio_path", id, question_id: question_id)
     end
   end
 

@@ -27,7 +27,7 @@ class QuestionInstructionsSystemTest < ApplicationSystemTestCase
     click_button "Insert link or YouTube video", match: :first
     fill_in "instruction-detail", with: "https://youtu.be/abcdefghijk?t=28"
     click_button "Insert", exact: true
-    find(".instruction-editor input[type=file]", visible: :all).attach_file(Rails.root.join("public/icon.png"))
+    find(".instruction-editor input[data-instruction-editor-target='file']", visible: :all).attach_file(Rails.root.join("public/icon.png"))
     fill_in "instruction-detail", with: "Learning illustration"
     click_button "Insert", exact: true
     assert_selector ".ql-editor img[alt='Learning illustration'][src]"
@@ -109,5 +109,27 @@ class QuestionInstructionsSystemTest < ApplicationSystemTestCase
     fill_in "question_to_day", with: "2"
     click_button "Create Question"
     assert_selector ".question-instructions u", text: "Respond today"
+  end
+
+  test "author uploads audio, previews it, saves and reopens the question" do
+    login_as users(:one), scope: :user
+    visit new_institute_admin_question_path
+    assert_selector ".ql-editor"
+    fill_in "question_title", with: "Listening test"
+    select "Short Answer", from: "question_question_type"
+    find(".ql-editor").click
+    find(".ql-editor").send_keys("Listen to the prompt")
+    find(".ql-editor").send_keys(:enter)
+    find(".instruction-editor input[data-instruction-editor-target='audioFile']", visible: :all)
+      .attach_file(Rails.root.join("test/fixtures/files/sample.wav"))
+    assert_selector ".ql-editor audio.question-audio[src]"
+    click_button "Participant preview"
+    assert_selector ".question-instructions .instruction-audio audio[controls][src]"
+    click_button "Back to editor"
+    click_button "Create Question"
+    assert_selector ".question-instructions .instruction-audio audio[controls][src]"
+    question = institutes(:one).questions.find_by!(title: "Listening test")
+    visit edit_institute_admin_question_path(question)
+    assert_selector ".ql-editor audio.question-audio[src]"
   end
 end

@@ -198,8 +198,16 @@ module Admin
       end
 
       def available_questions(assignments)
-        Question.where(id: AssignmentQuestion.where(assignment_id: assignments.reselect(:id).reorder(nil)).select(:question_id)).order(:title, :id)
-          .pluck(:id, :title, :question_type)
+        assignment_scope = assignments.reselect(:id).reorder(nil)
+        links = AssignmentQuestion.where(assignment_id: assignment_scope).pluck(:question_id, :assignment_id)
+          .group_by(&:first).transform_values { |rows| rows.map(&:last).uniq }
+        return [] if links.empty?
+
+        Question.left_joins(:question_category).where(id: links.keys).order(:title, :id)
+          .pluck(:id, :title, :question_type, :institute_id, :question_category_id, "question_categories.name", :required)
+          .map do |id, title, qtype, inst_id, cat_id, cat_name, req|
+            [ id, title, qtype, links[id].join(","), inst_id.to_s, cat_id.to_s, cat_name.to_s, req ? "1" : "0" ]
+          end
       end
     end
   end

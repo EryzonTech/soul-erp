@@ -1093,24 +1093,26 @@
                     <% end %>
                   </td>
                   <td class="text-center">
-                    <%= link_to institute_admin_participant_path(participant), class: "btn action-btn btn-view me-2", title: "View" do %>
-                      <i class="bi bi-eye"></i>
-                    <% end %>
-                    <%= link_to edit_institute_admin_participant_path(participant), class: "btn action-btn btn-edit me-2", title: "Edit" do %>
-                      <i class="bi bi-pencil"></i>
-                    <% end %>
-                    <% if ParticipantSupportSession.eligible?(current_user, participant, current_institute) %>
-                      <%= render "shared/login_as_participant", name: participant.user.full_name, institute: current_institute,
-                          path: login_as_institute_admin_participant_path(participant, @support_filters) %>
-                    <% end %>
-                    <button type="button" class="btn action-btn btn-suspend me-2" title="Suspend / Deactivate" 
-                            onclick="showSuspendModal('<%= escape_javascript(participant.user.full_name) %>', '<%= toggle_status_institute_admin_participant_path(participant) %>')">
-                      <i class="bi bi-pause-circle"></i>
-                    </button>
-                    <button type="button" class="btn action-btn btn-delete" title="Delete" 
-                            onclick="showDeleteModal('<%= escape_javascript(participant.user.full_name) %>', '<%= institute_admin_participant_path(participant) %>')">
-                      <i class="bi bi-trash"></i>
-                    </button>
+                    <div class="d-inline-flex align-items-center justify-content-center gap-2">
+                      <%= link_to institute_admin_participant_path(participant), class: "btn action-btn btn-view", title: "View" do %>
+                        <i class="bi bi-eye"></i>
+                      <% end %>
+                      <%= link_to edit_institute_admin_participant_path(participant), class: "btn action-btn btn-edit", title: "Edit" do %>
+                        <i class="bi bi-pencil"></i>
+                      <% end %>
+                      <button type="button" class="btn action-btn btn-suspend" title="Suspend / Deactivate" 
+                              onclick="showSuspendModal('<%= escape_javascript(participant.user.full_name) %>', '<%= toggle_status_institute_admin_participant_path(participant) %>')">
+                        <i class="bi bi-pause-circle"></i>
+                      </button>
+                      <button type="button" class="btn action-btn btn-delete" title="Delete" 
+                              onclick="showDeleteModal('<%= escape_javascript(participant.user.full_name) %>', '<%= institute_admin_participant_path(participant) %>')">
+                        <i class="bi bi-trash"></i>
+                      </button>
+                      <% if ParticipantSupportSession.eligible?(current_user, participant, current_institute) %>
+                        <%= render "shared/login_as_participant", name: participant.user.full_name, institute: current_institute,
+                            path: login_as_institute_admin_participant_path(participant, @support_filters) %>
+                      <% end %>
+                    </div>
                   </td>
                 </tr>
               <% end %>

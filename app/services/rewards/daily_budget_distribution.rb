@@ -40,14 +40,19 @@ module Rewards
         @errors[:daily_budgets] = split.errors.join(" ")
         return
       end
-      total = split.automatic? ? split.total : @version.scheduled_total
+      total = split.total || @version.scheduled_total
       unless total&.between?(1, CampaignVersion::MAX_BUDGET_RUPEES)
-        @errors[:daily_budgets] = "Enter a positive whole-rupee budget for every earning day."
+        @errors[:daily_budgets] = "Select a model and enter a positive whole-rupee budget for every earning day."
         return
       end
 
-      models = ModelVersion.includes(:model).where(id: @version.calendar.values + [ @version.model_version_id ]).index_by(&:id)
-      unless models.values.all? { |model| model.model.distribution == "budgeted" } && (@version.calendar.values - models.keys).empty?
+      models = ModelVersion.includes(:model).where(id: @version.calendar.values.uniq).index_by(&:id)
+      slots = (1..((last - first).to_i + 1)).map(&:to_s)
+      if slots.any? { |slot| @version.calendar[slot].blank? || !models.key?(@version.calendar[slot]) }
+        @errors[:calendar] = "Choose a budgeted reward model for each day."
+        return
+      end
+      unless models.values.all? { |model| model.model.distribution == "budgeted" }
         @errors[:calendar] = "Choose a budgeted reward model for each day."
         return
       end
@@ -65,7 +70,7 @@ module Rewards
           population = @reserve ? members.size : @roster.count(on: date)
         end
 
-        budget = split.automatic? ? split.amount_for(day) : @version.daily_budgets.fetch(@version.schedule_key(date))
+        budget = split.amount_for(day) || @version.daily_budgets.fetch(@version.schedule_key(date))
         distribution = BudgetDistribution.new(model, budget_rupees: budget, population: population)
         unless distribution.valid?
           distribution.errors.each { |key, message| @errors[key] = "#{date} (#{model.name}): #{message}" }
@@ -79,7 +84,12 @@ module Rewards
       allocated = days.sum { |row| row.fetch("allocated_rupees") }
       raise "Daily budget allocation mismatch" unless allocated == total
 
-      @summary = { "population" => population, "allocated_rupees" => allocated, "days" => days }
+      @summary = {
+        "population" => population,
+        "allocated_rupees" => allocated,
+        "model_allocations" => split.model_allocations,
+        "days" => days
+      }
     end
   end
 end

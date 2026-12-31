@@ -71,6 +71,9 @@ module ParticipantPortal
           campaigns: @earning_campaigns, cards: cards, date: @earning_assignment_date).call
       end
       @cash_balance, @coin_balance, @available_cash = @wallet&.balance_snapshot || [ 0, 0, 0 ]
+      winners_query = ::Rewards::TodaysWinners.new(institute_id: own_participant.institute_id)
+      @todays_winners = winners_query.entries
+      @todays_winners_summary = winners_query.summary
       ordered_cards = cards.includes(:campaign_version)
       if @card_to_open
         ordered_cards = ordered_cards.order(Arel.sql("(reward_cards.id = #{@card_to_open.id.to_i}) DESC"))

@@ -5,9 +5,9 @@ const selectAllSelector = "[data-reward-options-select-all]"
 const groupSelector = "[data-reward-options-group]"
 
 export default class extends Controller {
-  static targets = ["institutes", "assignments", "questions", "questionType", "questionCount", "error", "trigger", "triggerChoice",
-    "overlapWarning", "campaignStart", "campaignEnd", "summary",
-    "assignmentStatus"]
+  static targets = ["institutes", "assignments", "questions", "questionSearch", "questionType", "questionAssignment",
+    "questionInstitute", "questionCategory", "questionRequired", "questionReset", "questionCount",
+    "error", "trigger", "triggerChoice", "overlapWarning", "campaignStart", "campaignEnd", "summary", "assignmentStatus"]
   static values = { url: String, today: String, assignmentGroups: Array }
 
   connect() {
@@ -79,6 +79,28 @@ export default class extends Controller {
     this.syncBulkSelections(this.questionsTarget)
   }
 
+  resetQuestionFilters() {
+    if (this.hasQuestionSearchTarget) this.questionSearchTarget.value = ""
+    for (const target of ["questionType", "questionAssignment", "questionInstitute", "questionCategory", "questionRequired"]) {
+      const prop = `has${target[0].toUpperCase()}${target.slice(1)}Target`
+      if (this[prop]) this[`${target}Target`].value = ""
+    }
+    this.filterQuestions()
+  }
+
+  populateSelectOptions(select, items, defaultLabel) {
+    const previous = select.value
+    select.innerHTML = `<option value="">${defaultLabel}</option>`
+    items.forEach(([value, label]) => {
+      const option = document.createElement("option")
+      option.value = String(value)
+      option.textContent = label
+      select.append(option)
+    })
+    select.value = items.some(([value]) => String(value) === previous) ? previous : ""
+    select.disabled = items.length === 0
+  }
+
   syncQuestionFilter() {
     const questions = Array.from(this.questionsTarget.querySelectorAll(optionSelector))
     const types = new Set(questions.map(input => input.dataset.questionType))
@@ -90,22 +112,75 @@ export default class extends Controller {
       option.disabled = option.hidden
     }
 
+    if (this.hasQuestionAssignmentTarget) {
+      const assignmentItems = Array.from(this.assignmentsTarget.querySelectorAll(`${optionSelector}:checked:not(:disabled)`),
+        input => [input.value, input.closest("label").querySelector("span").textContent.trim()])
+      this.populateSelectOptions(this.questionAssignmentTarget, assignmentItems, "All assignments")
+    }
+    if (this.hasQuestionInstituteTarget) {
+      const instituteItems = Array.from(this.institutesTarget.querySelectorAll(`${optionSelector}:checked:not(:disabled)`),
+        input => [input.value, input.closest("label").querySelector("span").textContent.trim()])
+      this.populateSelectOptions(this.questionInstituteTarget, instituteItems, "All institutes")
+    }
+    if (this.hasQuestionCategoryTarget) {
+      const categories = new Map()
+      questions.forEach(input => {
+        if (input.dataset.categoryId && input.dataset.categoryName) {
+          categories.set(input.dataset.categoryId, input.dataset.categoryName)
+        }
+      })
+      const categoryItems = Array.from(categories.entries()).sort((a, b) => a[1].localeCompare(b[1]))
+      this.populateSelectOptions(this.questionCategoryTarget, categoryItems, "All categories")
+    }
+
+    const search = this.hasQuestionSearchTarget ? this.questionSearchTarget.value.trim().toLowerCase() : ""
+    const assignmentVal = this.hasQuestionAssignmentTarget ? this.questionAssignmentTarget.value : ""
+    const instituteVal = this.hasQuestionInstituteTarget ? this.questionInstituteTarget.value : ""
+    const categoryVal = this.hasQuestionCategoryTarget ? this.questionCategoryTarget.value : ""
+    const requiredVal = this.hasQuestionRequiredTarget ? this.questionRequiredTarget.value : ""
+
+    for (const target of [this.questionSearchTarget, this.questionRequiredTarget]) {
+      if (target) target.disabled = questions.length === 0
+    }
+
     let shown = 0
     let selected = 0
     for (const input of questions) {
-      const match = !filter.value || input.dataset.questionType === filter.value
+      const title = input.closest("label").textContent.toLowerCase()
+      const assignmentIds = (input.dataset.assignmentIds || "").split(",")
+      const match =
+        (!search || title.includes(search)) &&
+        (!filter.value || input.dataset.questionType === filter.value) &&
+        (!assignmentVal || assignmentIds.includes(assignmentVal)) &&
+        (!instituteVal || input.dataset.instituteId === instituteVal) &&
+        (!categoryVal || input.dataset.categoryId === categoryVal) &&
+        (!requiredVal || input.dataset.required === requiredVal)
+
       input.closest("label").hidden = !match
       if (match) shown++
       if (input.checked) selected++
     }
+    const anyFilter = Boolean(search || filter.value || assignmentVal || instituteVal || categoryVal || requiredVal)
+    if (this.hasQuestionResetTarget) this.questionResetTarget.hidden = !anyFilter
     this.questionCountTarget.textContent = questions.length ? `${shown} shown · ${selected} selected overall` : ""
     this.questionsTarget.querySelector(selectAllSelector).nextElementSibling.textContent =
-      filter.value ? "Select all matching questions" : "Select all questions"
+      anyFilter ? "Select all matching questions" : "Select all questions"
   }
 
   syncBulkSelections(picker) {
     if (picker === this.questionsTarget) this.syncQuestionFilter()
     const assignments = picker === this.assignmentsTarget
+    if (assignments) {
+      const eligible = new Set(this.eligibleAssignmentOptions(picker))
+      for (const option of picker.querySelectorAll(optionSelector)) {
+        option.disabled = !eligible.has(option)
+      }
+    }
+    const countBadge = picker.querySelector("[data-reward-options-selected-count]")
+    if (countBadge) {
+      const totalSelected = picker.querySelectorAll(`${optionSelector}:checked:not(:disabled)`).length
+      countBadge.textContent = `(${totalSelected})`
+    }
     for (const control of picker.querySelectorAll(selectAllSelector)) {
       const options = this.bulkOptions(picker, control)
       const selected = options.filter(option => option.checked).length
@@ -129,12 +204,8 @@ export default class extends Controller {
     this.syncBulkSelections(this.assignmentsTarget)
   }
 
-  bulkOptions(picker, control) {
-    const scope = control.closest(groupSelector) || picker
+  eligibleAssignmentOptions(scope) {
     const options = Array.from(scope.querySelectorAll(optionSelector))
-    if (picker === this.questionsTarget) return options.filter(option => !option.closest("label").hidden)
-    if (picker !== this.assignmentsTarget) return options
-
     const startsOn = this.campaignStartTarget.value
     const endsOn = this.campaignEndTarget.value
     if (startsOn && endsOn && endsOn < startsOn) return []
@@ -142,6 +213,16 @@ export default class extends Controller {
     const [, , cutoff] = [this.todayValue, startsOn, endsOn].sort()
     return options.filter(option => option.dataset.assignmentActive === "true" && option.dataset.endsOn >= cutoff &&
       (!endsOn || option.dataset.startsOn <= endsOn))
+  }
+
+  bulkOptions(picker, control) {
+    const scope = control.closest(groupSelector) || picker
+    if (picker === this.questionsTarget) {
+      return Array.from(scope.querySelectorAll(optionSelector)).filter(option => !option.closest("label").hidden)
+    }
+    if (picker !== this.assignmentsTarget) return Array.from(scope.querySelectorAll(optionSelector))
+
+    return this.eligibleAssignmentOptions(scope)
   }
 
   updateSummary() {
@@ -175,7 +256,7 @@ export default class extends Controller {
   }
 
   selectedNames(picker) {
-    return Array.from(picker.querySelectorAll(`${optionSelector}:checked`), option => option.closest("label").textContent.trim())
+    return Array.from(picker.querySelectorAll(`${optionSelector}:checked:not(:disabled)`), option => option.closest("label").textContent.trim())
   }
 
   async refreshQuestions() {
@@ -215,7 +296,7 @@ export default class extends Controller {
   }
 
   selectedIds(picker) {
-    return Array.from(picker.querySelectorAll(`${optionSelector}:checked`), input => input.value)
+    return Array.from(picker.querySelectorAll(`${optionSelector}:checked:not(:disabled)`), input => input.value)
   }
 
   updateOptions(picker, groups, emptyMessage) {
@@ -235,7 +316,13 @@ export default class extends Controller {
         input.value = String(optionId)
         input.checked = selected.has(input.value)
         if (picker === this.questionsTarget) {
-          input.dataset.questionType = metadata[0]
+          const [qType, assignmentIds, instituteId, categoryId, categoryName, required] = metadata
+          input.dataset.questionType = qType || ""
+          if (assignmentIds) input.dataset.assignmentIds = assignmentIds
+          if (instituteId) input.dataset.instituteId = instituteId
+          if (categoryId) input.dataset.categoryId = categoryId
+          if (categoryName) input.dataset.categoryName = categoryName
+          if (required) input.dataset.required = required
         } else if (groupTemplate) {
           const [startsOn, endsOn, active] = metadata
           input.dataset.startsOn = startsOn

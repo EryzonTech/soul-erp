@@ -15,6 +15,7 @@ module InstructionImages
   def preview
     document = QuestionInstructions.parse(params.require(:instructions_json))
     image_editor.resolve(document.image_ids, source_question)
+    QuestionAudio.new(current_user, editing_institute_id).resolve(document.audio_ids, source_question)
     render html: helpers.render_instructions(document, source_question&.id, controller_path.split("/").first.to_sym), layout: false
   end
 

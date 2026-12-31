@@ -5,54 +5,106 @@
   <% if locked %>
     <p class="small mb-2">These amounts were reserved at activation. Only the first card each day can win.</p>
   <% else %>
-    <p class="small mb-2" data-rewards-budget-target="manualHint" hidden>This template has no saved budget. Enter whole rupees for each day or select a model with a saved budget for automatic allocation.</p>
-    <p class="small mb-2" data-rewards-budget-target="autoHint">The main model funds the entire schedule. Change a day’s model to use its prize rules.
-      Enter a fixed amount to split the balance across other days. Click outside the field or press Tab to apply. Clear the amount to return to Auto.</p>
-    <p class="small text-muted">Extra rupees go to the earliest automatic days. After 28 days, model choices and fixed amounts repeat.
-      Only the first card each day can win. Use a daily earning trigger.</p>
+    <p class="small mb-2">Choose a reward model for each day. Models with a saved budget split evenly across their days; edit any day’s budget to set a fixed amount and redistribute the rest, or use <strong>Clear</strong> / <strong>Reset</strong> to return to Auto.</p>
+    <p class="small text-muted">Every day is independent. Only the first card each day can win. Use a daily earning trigger.</p>
   <% end %>
   <%= reward_field_errors(@field_errors, :daily_budgets, :calendar, :budget_rupees) %>
   <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
     <strong data-rewards-budget-target="scheduleTotal" aria-live="polite"></strong>
     <% unless locked %>
-      <button type="button" class="btn reward-admin-button" data-action="rewards-budget#copyWeek"
-        data-week="all">Copy week 1 to all weeks</button>
+      <div class="d-flex flex-wrap gap-2">
+        <% if ag_model_ids.any? %>
+          <button type="button" class="btn reward-admin-button" data-action="rewards-budget#assignAG">Auto-assign A–G</button>
+        <% end %>
+        <button type="button" class="btn reward-admin-button" data-action="rewards-budget#copyWeek"
+          data-week="all">Copy week 1 to all weeks</button>
+      </div>
     <% end %>
   </div>
   <p class="small text-muted mt-2 mb-0" data-rewards-budget-target="dateHint" hidden>Choose the first and last earning dates above to see daily amounts.</p>
   <div data-rewards-budget-target="split" data-total="<%= "#{reward_rupees(@version.budget_rupees)} total across all earning days" if @version.budget_rupees %>" aria-live="polite"><%= render "admin/rewards/campaigns/model_split" %></div>
-  <% 4.times do |week| %>
-    <section class="reward-schedule-week" data-rewards-budget-target="week">
-      <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-        <h3 class="h6 fw-semibold mb-0">Week <%= week + 1 %></h3>
-        <% if week.positive? && !locked %>
-          <button type="button" class="btn btn-sm reward-admin-button" data-week="<%= week %>"
-            data-action="rewards-budget#copyWeek">Copy week <%= week %></button>
-        <% end %>
-      </div>
-      <div class="reward-schedule-grid">
-        <% 7.times do |offset| %>
-          <% day = (week * 7 + offset + 1).to_s %>
-          <div class="reward-schedule-day" data-rewards-budget-target="day">
-            <strong id="schedule-date-<%= day %>" class="small">Day <%= day %></strong>
-            <% unless locked %>
-              <span class="reward-day-mode" id="schedule-mode-<%= day %>"></span>
-            <% end %>
-            <%= select_tag "reward_campaign[calendar][#{day}]", options_for_select(model_options, @version.calendar[day] || @version.model_version_id),
-              id: "schedule-model-#{day}", class: "form-select form-select-sm",
-              aria: { label: "Day #{day} model", describedby: "schedule-date-#{day}" }, data: { budget_input: true } %>
-            <div class="input-group input-group-sm">
-              <span class="input-group-text">₹</span>
-              <%= number_field_tag "reward_campaign[daily_budgets][#{day}]", @version.budget_overrides.fetch(day, @version.daily_budgets[day]),
-                min: 1, step: 1, inputmode: "numeric", class: "form-control", placeholder: "Budget",
-                aria: { label: "Day #{day} budget", describedby: locked ? "schedule-date-#{day}" : "schedule-date-#{day} schedule-mode-#{day}" }, data: { budget_input: true } %>
+  <% initial_days = (@version.starts_on && @version.ends_on && @version.ends_on >= @version.starts_on) ? (@version.ends_on - @version.starts_on).to_i + 1 : 28 %>
+  <% initial_weeks = [ (initial_days / 7.0).ceil, 4 ].max %>
+  <div data-rewards-budget-target="weeks">
+    <% initial_weeks.times do |week| %>
+      <section class="reward-schedule-week" data-rewards-budget-target="week">
+        <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+          <h3 class="h6 fw-semibold mb-0">Week <%= week + 1 %></h3>
+          <% unless locked %>
+            <select class="form-select form-select-sm w-auto" data-rewards-budget-target="copySelect"
+              data-target-week="<%= week %>" data-action="change->rewards-budget#copyFromWeek"
+              aria-label="Copy another week into Week <%= week + 1 %>">
+              <option value="">Copy from…</option>
+            </select>
+          <% end %>
+        </div>
+        <div class="reward-schedule-grid">
+          <% 7.times do |offset| %>
+            <% day = (week * 7 + offset + 1).to_s %>
+            <div class="reward-schedule-day" data-rewards-budget-target="day">
+              <strong id="schedule-date-<%= day %>" class="small">Day <%= day %></strong>
+              <% unless locked %>
+                <span class="reward-day-mode" id="schedule-mode-<%= day %>"></span>
+              <% end %>
+              <%= select_tag "reward_campaign[calendar][#{day}]", options_for_select(model_options, @version.calendar[day]),
+                id: "schedule-model-#{day}", include_blank: "Choose model", class: "form-select form-select-sm",
+                aria: { label: "Day #{day} model", describedby: "schedule-date-#{day}" }, data: { budget_input: true } %>
+              <div class="input-group input-group-sm">
+                <span class="input-group-text">₹</span>
+                <%= number_field_tag "reward_campaign[daily_budgets][#{day}]", @version.budget_overrides.fetch(day, @version.daily_budgets[day]),
+                  min: 1, step: 1, inputmode: "numeric", class: "form-control", placeholder: "Budget",
+                  aria: { label: "Day #{day} budget", describedby: locked ? "schedule-date-#{day}" : "schedule-date-#{day} schedule-mode-#{day}" }, data: { budget_input: true } %>
+                <% unless locked %>
+                  <button type="button" class="btn btn-outline-secondary reward-day-clear" data-action="click->rewards-budget#clearDay"
+                    aria-label="Clear day <%= day %> budget" title="Clear budget" hidden>
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                  </button>
+                <% end %>
+              </div>
+              <%= hidden_field_tag "reward_campaign[budget_overrides][#{day}]", @version.budget_overrides[day], id: nil, data: { fixed: true } %>
+              <button class="reward-day-reset" type="button" data-action="click->rewards-budget#resetDay"
+                aria-label="Reset day <%= day %> budget" <%= "hidden" unless @version.budget_overrides.key?(day) && !locked %>>Reset to auto</button>
             </div>
-            <%= hidden_field_tag "reward_campaign[budget_overrides][#{day}]", @version.budget_overrides[day], id: nil, data: { fixed: true } %>
-            <button class="reward-day-reset" type="button" data-action="click->rewards-budget#resetDay"
-              aria-label="Reset day <%= day %> budget" <%= "hidden" unless @version.budget_overrides.key?(day) && !locked %>>Reset budget</button>
-          </div>
-        <% end %>
+          <% end %>
+        </div>
+      </section>
+    <% end %>
+  </div>
+  <% unless locked %>
+    <template data-rewards-budget-target="weekTemplate">
+      <section class="reward-schedule-week" data-rewards-budget-target="week">
+        <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+          <h3 class="h6 fw-semibold mb-0">Week WEEK_LABEL</h3>
+          <select class="form-select form-select-sm w-auto" data-rewards-budget-target="copySelect"
+            data-target-week="WEEK_NUM" data-action="change->rewards-budget#copyFromWeek"
+            aria-label="Copy another week into Week WEEK_LABEL">
+            <option value="">Copy from…</option>
+          </select>
+        </div>
+        <div class="reward-schedule-grid"></div>
+      </section>
+    </template>
+    <template data-rewards-budget-target="dayTemplate">
+      <div class="reward-schedule-day" data-rewards-budget-target="day">
+        <strong id="schedule-date-DAY_NUM" class="small">Day DAY_NUM</strong>
+        <span class="reward-day-mode" id="schedule-mode-DAY_NUM"></span>
+        <%= select_tag "reward_campaign[calendar][DAY_NUM]", options_for_select(model_options),
+          id: "schedule-model-DAY_NUM", include_blank: "Choose model", class: "form-select form-select-sm",
+          aria: { label: "Day DAY_NUM model", describedby: "schedule-date-DAY_NUM" }, data: { budget_input: true } %>
+        <div class="input-group input-group-sm">
+          <span class="input-group-text">₹</span>
+          <%= number_field_tag "reward_campaign[daily_budgets][DAY_NUM]", nil,
+            min: 1, step: 1, inputmode: "numeric", class: "form-control", placeholder: "Budget",
+            aria: { label: "Day DAY_NUM budget", describedby: "schedule-date-DAY_NUM schedule-mode-DAY_NUM" }, data: { budget_input: true } %>
+          <button type="button" class="btn btn-outline-secondary reward-day-clear" data-action="click->rewards-budget#clearDay"
+            aria-label="Clear day DAY_NUM budget" title="Clear budget" hidden>
+            <i class="bi bi-x-lg" aria-hidden="true"></i>
+          </button>
+        </div>
+        <%= hidden_field_tag "reward_campaign[budget_overrides][DAY_NUM]", nil, id: nil, data: { fixed: true } %>
+        <button class="reward-day-reset" type="button" data-action="click->rewards-budget#resetDay"
+          aria-label="Reset day DAY_NUM budget" hidden>Reset to auto</button>
       </div>
-    </section>
+    </template>
   <% end %>
 </fieldset>

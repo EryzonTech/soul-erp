@@ -375,11 +375,20 @@ class QuestionImporter
     end
 
     # Build Question Record
+    rich_delta = nil
+    plain_desc = nil
+    if raw_desc.present?
+      document = QuestionInstructions.from_text(raw_desc)
+      rich_delta = document.empty? ? nil : document.delta
+      plain_desc = document.plain_text
+    end
+
     question = category.questions.build(
       institute_id: category.institute_id,
       title: raw_title,
       display_name: raw_display_name,
-      description: raw_desc,
+      description: plain_desc,
+      instructions_delta: rich_delta,
       question_type: question_type,
       from_day: from_day,
       to_day: to_day,

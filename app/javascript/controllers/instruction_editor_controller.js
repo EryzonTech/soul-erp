@@ -23,18 +23,46 @@ function registerImage(Quill) {
   Quill.register(QuestionImage)
 }
 
+function registerAudio(Quill) {
+  if (Quill.imports["formats/questionAudio"]) return
+  class QuestionAudio extends Quill.import("blots/block/embed") {
+    static blotName = "questionAudio"
+    static tagName = "AUDIO"
+    static className = "question-audio"
+
+    static create({ id, title }) {
+      const node = super.create()
+      node.controls = true
+      node.preload = "metadata"
+      node.dataset.audioId = id
+      node.dataset.audioTitle = title || ""
+      return node
+    }
+
+    static value(node) {
+      return { id: Number(node.dataset.audioId), title: node.dataset.audioTitle || "" }
+    }
+  }
+  Quill.register(QuestionAudio)
+}
+
 export default class extends Controller {
-  static values = { upload: String, preview: String, source: String }
-  static targets = ["editor", "workspace", "fallback", "field", "preview", "toggle", "file", "panel", "detail", "prompt", "status"]
+  static values = { upload: String, audioUpload: String, preview: String, source: String }
+  static targets = [
+    "editor", "workspace", "fallback", "field", "preview", "toggle",
+    "file", "audioFile", "panel", "detail", "prompt", "status",
+    "recorder", "recordDot", "recordState", "recordTimer", "stopRecordBtn",
+    "reRecordBtn", "insertRecordBtn", "recordPreview"
+  ]
 
   async connect() {
     this.events = new AbortController()
     const signal = this.events.signal
     this.element.closest("form").addEventListener("submit", event => {
-      if (this.busy || !this.panelTarget.hidden) {
+      if (this.busy || !this.panelTarget.hidden || !this.recorderTarget.hidden) {
         event.preventDefault()
         event.stopImmediatePropagation()
-        this.error("Finish inserting the image or link, or cancel it before saving.")
+        this.error("Finish inserting the media or link, or cancel it before saving.")
       }
     }, { capture: true, signal })
 
@@ -44,10 +72,11 @@ export default class extends Controller {
       if (signal.aborted) return
       const Quill = window.Quill
       registerImage(Quill)
+      registerAudio(Quill)
       this.quill = new Quill(this.editorTarget, {
         theme: "snow",
         placeholder: "Add instructions or paste a YouTube link…",
-        formats: ["bold", "italic", "underline", "strike", "header", "list", "link", "questionImage"],
+        formats: ["bold", "italic", "underline", "strike", "header", "list", "link", "questionImage", "questionAudio"],
         modules: {
           toolbar: {
             container: [
@@ -108,10 +137,12 @@ export default class extends Controller {
   }
 
   disconnect() {
+    this.cleanupRecorder()
     this.events?.abort()
   }
 
   reset() {
+    this.cleanupRecorder()
     if (!this.quill) return
     this.quill.getModule("toolbar").container.remove()
     const editor = document.createElement("div")
@@ -124,6 +155,7 @@ export default class extends Controller {
     this.toggleTarget.textContent = "Participant preview"
     this.toggleTarget.hidden = true
     this.panelTarget.hidden = true
+    this.recorderTarget.hidden = true
     this.fieldTarget.disabled = true
     this.fallbackTarget.hidden = false
     this.fallbackTarget.disabled = false
@@ -137,6 +169,12 @@ export default class extends Controller {
       image.src = url.href
       image.addEventListener("error", () => this.error("Image unavailable. Remove it and upload it again."), { once: true })
     }
+    for (const audio of this.editorTarget.querySelectorAll("audio.question-audio:not([src])")) {
+      const url = new URL(this.audioUploadValue + "/" + audio.dataset.audioId, window.location.origin)
+      if (this.sourceValue) url.searchParams.set("question_id", this.sourceValue)
+      audio.src = url.href
+      audio.addEventListener("error", () => this.error("Audio unavailable. Remove it and upload or record it again."), { once: true })
+    }
   }
 
   selection() {
@@ -144,7 +182,7 @@ export default class extends Controller {
   }
 
   choose() {
-    if (this.busy) return
+    if (this.busy || !this.recorderTarget.hidden) return
     this.range = this.selection()
     this.fileTarget.value = ""
     this.fileTarget.click()
@@ -163,7 +201,7 @@ export default class extends Controller {
   }
 
   link() {
-    if (this.busy) return
+    if (this.busy || !this.recorderTarget.hidden) return
     const range = this.selection()
     this.openPanel(null, range, "Website or YouTube URL")
     const selected = this.quill.getText(range.index, range.length)
@@ -233,7 +271,7 @@ export default class extends Controller {
       this.toggleTarget.textContent = "Participant preview"
       return
     }
-    if (!this.panelTarget.hidden) return this.error("Finish inserting the image or link before previewing.")
+    if (!this.panelTarget.hidden || !this.recorderTarget.hidden) return this.error("Finish inserting the media or link before previewing.")
     this.busy = true
     try {
       const body = new FormData()
@@ -267,5 +305,177 @@ export default class extends Controller {
   error(message) {
     this.statusTarget.classList.add("text-danger")
     this.statusTarget.textContent = message
+  }
+
+  chooseAudio() {
+    if (this.busy || !this.panelTarget.hidden || !this.recorderTarget.hidden) return
+    this.range = this.selection()
+    this.audioFileTarget.value = ""
+    this.audioFileTarget.click()
+  }
+
+  async selectAudioFile() {
+    const file = this.audioFileTarget.files[0]
+    if (!file || this.busy) return
+    if (file.size < 1 || file.size > 15 * 1024 * 1024) {
+      return this.error("Choose an audio clip up to 15 MB.")
+    }
+    await this.uploadAudioFile(file, file.name)
+  }
+
+  toggleRecord() {
+    if (this.busy || !this.panelTarget.hidden) return
+    if (!this.recorderTarget.hidden) return this.cancelRecording()
+    this.range = this.selection()
+    this.startRecording()
+  }
+
+  async startRecording() {
+    if (this.busy) return
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+      return this.error("Audio recording is not supported in this browser. Try uploading an audio file instead.")
+    }
+
+    this.cleanupRecorder()
+    this.statusTarget.textContent = ""
+    try {
+      this.mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    } catch {
+      return this.error("Microphone access was denied. Allow microphone access and try again.")
+    }
+
+    const mimeType = [
+      "audio/webm;codecs=opus",
+      "audio/webm",
+      "audio/mp4",
+      "audio/ogg;codecs=opus",
+      "audio/ogg"
+    ].find(type => MediaRecorder.isTypeSupported(type)) || ""
+
+    this.recordedChunks = []
+    this.recordedBlob = null
+    this.mediaRecorder = mimeType ? new MediaRecorder(this.mediaStream, { mimeType }) : new MediaRecorder(this.mediaStream)
+    this.mediaRecorder.ondataavailable = event => {
+      if (event.data && event.data.size > 0) this.recordedChunks.push(event.data)
+    }
+    this.mediaRecorder.onstop = () => this.finishRecording()
+
+    this.quill.disable()
+    this.recorderTarget.hidden = false
+    this.recordDotTarget.hidden = false
+    this.recordStateTarget.textContent = "Recording…"
+    this.stopRecordBtnTarget.hidden = false
+    this.reRecordBtnTarget.hidden = true
+    this.insertRecordBtnTarget.hidden = true
+    this.recordPreviewTarget.hidden = true
+    this.recordPreviewTarget.removeAttribute("src")
+
+    this.recordSeconds = 0
+    this.updateRecordTimer()
+    this.recordInterval = setInterval(() => {
+      this.recordSeconds += 1
+      this.updateRecordTimer()
+      if (this.recordSeconds >= 300) this.stopRecording()
+    }, 1000)
+
+    this.mediaRecorder.start(250)
+  }
+
+  stopRecording() {
+    if (this.mediaRecorder && this.mediaRecorder.state !== "inactive") {
+      this.mediaRecorder.stop()
+    }
+    clearInterval(this.recordInterval)
+    this.recordInterval = null
+    this.stopMediaStream()
+  }
+
+  finishRecording() {
+    if (!this.recordedChunks?.length) return
+    const type = this.mediaRecorder?.mimeType || "audio/webm"
+    this.recordedBlob = new Blob(this.recordedChunks, { type })
+    this.revokeRecordPreviewUrl()
+    this.recordPreviewUrl = URL.createObjectURL(this.recordedBlob)
+    this.recordPreviewTarget.src = this.recordPreviewUrl
+    this.recordPreviewTarget.hidden = false
+    this.recordDotTarget.hidden = true
+    this.recordStateTarget.textContent = "Ready to insert"
+    this.stopRecordBtnTarget.hidden = true
+    this.reRecordBtnTarget.hidden = false
+    this.insertRecordBtnTarget.hidden = false
+  }
+
+  async insertRecording() {
+    if (!this.recordedBlob || this.busy) return
+    const type = this.recordedBlob.type || "audio/webm"
+    const ext = type.includes("mp4") ? "m4a" : (type.includes("ogg") ? "ogg" : "webm")
+    const file = new File([this.recordedBlob], `recording.${ext}`, { type })
+    const inserted = await this.uploadAudioFile(file, "Recorded audio")
+    if (inserted) this.cancelRecording()
+  }
+
+  cancelRecording() {
+    if (this.busy) return
+    this.cleanupRecorder()
+    this.recorderTarget.hidden = true
+    this.statusTarget.textContent = ""
+    this.quill?.enable()
+    if (this.range) this.quill?.setSelection(this.range)
+  }
+
+  async uploadAudioFile(file, title) {
+    this.busy = true
+    this.statusTarget.classList.remove("text-danger")
+    this.statusTarget.textContent = "Uploading audio…"
+    try {
+      const body = new FormData()
+      body.append("file", file)
+      const response = await this.post(this.audioUploadValue, body)
+      const { id } = await response.json()
+      const index = (this.range || this.selection()).index
+      this.quill.enable()
+      this.quill.insertEmbed(index, "questionAudio", { id, title }, "user")
+      this.range = { index: index + 1, length: 0 }
+      this.quill.setSelection(this.range)
+      this.statusTarget.textContent = ""
+      return true
+    } catch (error) {
+      this.error(error.message)
+      return false
+    } finally {
+      this.busy = false
+    }
+  }
+
+  updateRecordTimer() {
+    const mins = String(Math.floor(this.recordSeconds / 60)).padStart(2, "0")
+    const secs = String(this.recordSeconds % 60).padStart(2, "0")
+    this.recordTimerTarget.textContent = `${mins}:${secs} / 05:00`
+  }
+
+  stopMediaStream() {
+    if (!this.mediaStream) return
+    for (const track of this.mediaStream.getTracks()) track.stop()
+    this.mediaStream = null
+  }
+
+  revokeRecordPreviewUrl() {
+    if (!this.recordPreviewUrl) return
+    URL.revokeObjectURL(this.recordPreviewUrl)
+    this.recordPreviewUrl = null
+  }
+
+  cleanupRecorder() {
+    clearInterval(this.recordInterval)
+    this.recordInterval = null
+    if (this.mediaRecorder) {
+      this.mediaRecorder.onstop = null
+      if (this.mediaRecorder.state !== "inactive") this.mediaRecorder.stop()
+      this.mediaRecorder = null
+    }
+    this.stopMediaStream()
+    this.revokeRecordPreviewUrl()
+    this.recordedChunks = []
+    this.recordedBlob = null
   }
 }

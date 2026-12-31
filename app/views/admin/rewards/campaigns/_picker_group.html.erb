@@ -15,7 +15,12 @@
   <% if group[:id] %>
     <% data.merge!(starts_on: metadata[0], ends_on: metadata[1], assignment_active: metadata[2]) %>
   <% elsif metadata.present? %>
-    <% data[:question_type] = metadata.first %>
+    <% data[:question_type] = metadata[0] %>
+    <% data[:assignment_ids] = metadata[1] if metadata[1].present? %>
+    <% data[:institute_id] = metadata[2] if metadata[2].present? %>
+    <% data[:category_id] = metadata[3] if metadata[3].present? %>
+    <% data[:category_name] = metadata[4] if metadata[4].present? %>
+    <% data[:required] = metadata[5] if metadata[5].present? %>
   <% end %>
   <label>
     <%= check_box_tag name, id, selected_ids.include?(id), id: nil, class: "form-check-input",

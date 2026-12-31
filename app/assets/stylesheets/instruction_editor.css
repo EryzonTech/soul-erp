@@ -11,6 +11,19 @@
 .instruction-editor .ql-container.ql-snow { border-radius: 0 0 .65rem .65rem; font: inherit; }
 .instruction-editor .ql-editor { min-height: 9rem; max-height: 60vh; overflow-wrap: anywhere; }
 .instruction-editor .ql-editor img { max-width: 100%; max-height: 24rem; }
+.instruction-editor .ql-editor audio.question-audio { display: block; width: 100%; max-width: 32rem; margin: .5rem 0; }
+.instruction-editor .instruction-record-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #dc3545;
+  animation: instruction-pulse 1s ease-in-out infinite;
+}
+@keyframes instruction-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .35; }
+}
 .instruction-editor .ql-editor.ql-blank::before { color: #667085; font-style: normal; }
 .instruction-editor .ql-editor:focus { outline: 2px solid #86b7fe; border-radius: 0 0 .65rem .65rem; }
 .instruction-editor #instruction-detail { flex-basis: 16rem; min-width: 0; width: auto; }

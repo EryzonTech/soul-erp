@@ -78,6 +78,8 @@
   <% end %>
 </section>
 
+<%= render "todays_winners", winners: @todays_winners, summary: @todays_winners_summary, current_wallet: @wallet %>
+
 <%= render "earning_rules", campaigns: @earning_campaigns %>
 
 <section aria-labelledby="scratch-activity">

@@ -249,4 +249,83 @@ class QuestionInstructionsTest < ActionDispatch::IntegrationTest
       assert_response :unprocessable_entity
     end
   end
+
+  test "audio upload, preview, range streaming, isolation and cleanup work end to end" do
+    post admin_instruction_audios_path, params: {
+      file: Rack::Test::UploadedFile.new(Rails.root.join("test/fixtures/files/sample.wav"), "audio/wav")
+    }
+    assert_response :created, response.body.truncate(200)
+    audio_id = response.parsed_body.fetch("id")
+
+    get admin_instruction_audio_path(audio_id)
+    assert_response :success
+    assert_equal "bytes", response.headers["Accept-Ranges"]
+
+    get admin_instruction_audio_path(audio_id), headers: { "Range" => "bytes=0-15" }
+    assert_response :partial_content
+    assert_equal "bytes 0-15/48", response.headers["Content-Range"]
+    assert_equal 16, response.body.bytesize
+
+    audio_doc = { ops: [
+      { insert: "Listen carefully\n" },
+      { insert: { questionAudio: { id: audio_id, title: "Pronunciation" } } },
+      { insert: "\n" }
+    ] }.to_json
+
+    post preview_admin_instruction_images_path, params: { instructions_json: audio_doc }
+    assert_response :success
+    assert_select ".instruction-audio audio[controls]"
+
+    post admin_question_category_questions_path(@category), params: {
+      question: { title: "Listen", question_type: "short_answer", instructions_json: audio_doc }
+    }
+    assert_response :redirect
+    question = @category.questions.find_by!(title: "Listen")
+    assert_equal [ audio_id ], question.instruction_audios.blobs.ids
+    assert_includes question.description, "[Audio: Pronunciation]"
+
+    # Other institute admin cannot access unattached/foreign audio
+    sign_in users(:one)
+    get institute_admin_instruction_audio_path(audio_id)
+    assert_response :not_found
+
+    # Assigned participant can stream audio with Range support
+    student = participants(:two)
+    institute = institutes(:two)
+    institute.update_columns(active: true)
+    assignment = institute.assignments.create!(title: "Audio activity", start_date: Date.current, end_date: Date.current + 2,
+      assignment_type: "individual", participant: student, active: true)
+    assignment.assignment_participants.create!(participant: student)
+    assignment.assignment_questions.create!(question: question, order_number: 1)
+
+    sign_in users(:two)
+    get participant_portal_instruction_audio_path(question, audio_id), headers: { "Range" => "bytes=0-9" }
+    assert_response :partial_content
+    assert_equal 10, response.body.bytesize
+  end
+
+  test "invalid audio upload is rejected" do
+    post admin_instruction_audios_path, params: {
+      file: Rack::Test::UploadedFile.new(Rails.root.join("public/icon.png"), "image/png")
+    }
+    assert_response :unprocessable_entity
+    assert_match(/MP3, WAV, OGG, M4A or WebM/, response.parsed_body["error"])
+  end
+
+  test "QuestionInstructions.from_text converts links, headings, lists and inline formats safely" do
+    text = <<~TEXT
+      ## Daily Steps
+      - Read [**Guide**](https://example.com/guide)
+      - Watch https://youtu.be/abcdefghijk.
+      1. *Reflect* and ~~skip~~ [bad](javascript:alert(1))
+    TEXT
+
+    doc = QuestionInstructions.from_text(text)
+    assert_includes doc.delta["ops"], { "insert" => "\n", "attributes" => { "header" => 2 } }
+    assert_includes doc.delta["ops"], { "insert" => "Guide", "attributes" => { "link" => "https://example.com/guide", "bold" => true } }
+    assert_includes doc.delta["ops"], { "insert" => "https://youtu.be/abcdefghijk", "attributes" => { "link" => "https://youtu.be/abcdefghijk" } }
+    assert_includes doc.delta["ops"], { "insert" => "Reflect", "attributes" => { "italic" => true } }
+    assert_includes doc.delta["ops"], { "insert" => "skip", "attributes" => { "strike" => true } }
+    assert doc.delta["ops"].none? { |op| op.dig("attributes", "link").to_s.start_with?("javascript:") }
+  end
 end

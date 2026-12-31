@@ -962,15 +962,6 @@
               <span>Dashboard</span>
             <% end %>
 
-            <% unless viewing_as_student? %>
-              <%= link_to participant_portal_rewards_path, class: "nav-link #{'active' if active_link?('rewards')}" do %>
-                <i class="bi bi-gift"></i>
-                <span>Scratch &amp; Win
-                  <span id="participant-reward-nav-status"><%= render "participant_portal/rewards/navigation_status" %></span>
-                </span>
-              <% end %>
-            <% end %>
-
             <%= link_to participant_portal_training_programs_path, class: "nav-link #{'active' if active_link?('training_programs')}" do %>
               <i class="bi bi-mortarboard"></i>
               <span>Training Programs</span>
@@ -984,6 +975,15 @@
             <%= link_to participant_portal_responses_path, class: "nav-link #{'active' if active_link?('responses')}" do %>
               <i class="bi bi-chat-square-text"></i>
               <span>My Responses</span>
+            <% end %>
+
+            <% unless viewing_as_student? %>
+              <%= link_to participant_portal_rewards_path, class: "nav-link #{'active' if active_link?('rewards')}" do %>
+                <i class="bi bi-gift"></i>
+                <span>Scratch &amp; Win
+                  <span id="participant-reward-nav-status"><%= render "participant_portal/rewards/navigation_status" %></span>
+                </span>
+              <% end %>
             <% end %>
 
             <%= link_to participant_portal_questions_path, class: "nav-link #{'active' if active_link?('questions')}" do %>
