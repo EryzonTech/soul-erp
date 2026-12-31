@@ -1,0 +1,58 @@
+name: Deploy to Staging
+
+on:
+  push:
+    branches:
+      - staging
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4.2.2
+
+      - name: Deploy to VPS (Staging)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: |
+            set -e
+
+            # Load rbenv into PATH
+            export HOME=/home/ubuntu
+            export PATH="$HOME/.rbenv/bin:$HOME/.rbenv/shims:$PATH"
+            eval "$(rbenv init -)"
+
+            cd /home/ubuntu/apps/soul-erp-staging
+
+            echo "📦 Pulling latest code..."
+            git pull origin staging
+
+            echo "💎 Installing gems..."
+            bundle install --without development test
+
+            echo "🗄️ Running migrations..."
+            RAILS_ENV=production bundle exec rails db:migrate
+
+            echo "🎨 Precompiling assets..."
+            RAILS_ENV=production bundle exec rails assets:precompile
+
+            if ! command -v google-chrome &> /dev/null && ! command -v google-chrome-stable &> /dev/null; then
+              echo "📦 Installing Google Chrome (.deb) for PDF exports..."
+              wget -q https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb -O /tmp/chrome.deb && sudo apt-get update -y && sudo apt-get install -y /tmp/chrome.deb && rm -f /tmp/chrome.deb
+            fi
+
+            echo "🔤 Ensuring system-wide Malayalam & Indic fonts..."
+            sudo apt-get update -y && sudo apt-get install -y fonts-noto-core fonts-noto-extra fonts-indic fonts-smc fonts-smc-gayathri fonts-smc-manjari fontconfig
+            mkdir -p ~/.local/share/fonts
+            cp app/assets/fonts/*.ttf ~/.local/share/fonts/ 2>/dev/null || true
+            fc-cache -f ~/.local/share/fonts || true
+
+            echo "🔄 Restarting staging app..."
+            sudo systemctl restart soul-erp-staging
+
+            echo "✅ Staging deployed successfully!"
