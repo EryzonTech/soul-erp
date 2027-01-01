@@ -1,7 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 
 export default class extends Controller {
-  static targets = ["tiers", "template", "add", "share", "total", "cashShare", "coinShare", "coinField", "remaining", "limitHint",
+  static targets = ["tiers", "template", "add", "share", "winnerShare", "total", "winnerTotal", "cashShare", "coinShare", "betterLuckShare", "coinField", "remaining", "remainingBetterLuck", "limitHint",
     "sampleBudget", "samplePopulation", "preview", "previewPanel", "manualPreview", "population", "singleModelSection", "selectedModel",
     "budgetField", "scheduleOption", "dateHint", "daily", "schedule", "weeks", "week", "weekTemplate", "dayTemplate", "copySelect", "day",
     "scheduleTotal", "budgetHint", "split"]
@@ -119,15 +119,31 @@ export default class extends Controller {
   }
 
   useRemaining() {
-    this.coinShareTarget.value = this.coinShareTarget.max
+    const cash = Math.round(this.cashShareTarget.valueAsNumber * 100) || 0
+    const betterLuck = this.hasBetterLuckShareTarget ? (Math.round(this.betterLuckShareTarget.valueAsNumber * 100) || 0) : 0
+    const targetCoins = this.hasBetterLuckShareTarget ? Math.max(0, 10000 - cash - betterLuck) : Number(this.coinShareTarget.max) * 100
+    this.coinShareTarget.value = String(targetCoins / 100)
     this.syncFields()
     this.queuePreview()
     if (!this.coinFieldTarget.hidden) this.coinFieldTarget.querySelector("input").focus()
   }
 
-  syncParticipantSplit() {
-    const cash = Math.round(this.cashShareTarget.valueAsNumber * 100)
+  useRemainingBetterLuck() {
+    if (!this.hasBetterLuckShareTarget) return
+
+    const cash = Math.round(this.cashShareTarget.valueAsNumber * 100) || 0
     const coins = Math.round(this.coinShareTarget.valueAsNumber * 100) || 0
+    const remaining = Math.max(0, 10000 - cash - coins)
+    this.betterLuckShareTarget.value = String(remaining / 100)
+    this.syncFields()
+    this.queuePreview()
+    this.betterLuckShareTarget.focus()
+  }
+
+  syncParticipantSplit() {
+    const cash = Math.round(this.cashShareTarget.valueAsNumber * 100) || 0
+    const coins = Math.round(this.coinShareTarget.valueAsNumber * 100) || 0
+    const betterLuck = this.hasBetterLuckShareTarget ? (Math.round(this.betterLuckShareTarget.valueAsNumber * 100) || 0) : 0
     const validCash = this.cashShareTarget.value !== "" && this.cashShareTarget.validity.valid
     const limit = validCash ? 10000 - cash : 10000
     const withCoins = coins > 0
@@ -136,11 +152,24 @@ export default class extends Controller {
     const amount = this.coinFieldTarget.querySelector("input")
     amount.disabled = !withCoins
     amount.required = withCoins
-    this.remainingTarget.hidden = !validCash || limit === 0 || coins === limit
-    this.remainingTarget.textContent = `Use remaining ${limit / 100}%`
-    this.limitHintTarget.classList.toggle("text-danger", coins > limit)
+    const coinRemaining = this.hasBetterLuckShareTarget ? Math.max(0, 10000 - cash - betterLuck) : limit
+    this.remainingTarget.hidden = !validCash || coins === coinRemaining || (this.hasBetterLuckShareTarget && cash + betterLuck > 10000) || (!this.hasBetterLuckShareTarget && limit === 0)
+    this.remainingTarget.textContent = `Use remaining ${coinRemaining / 100}%`
+
+    if (this.hasRemainingBetterLuckTarget) {
+      const blRemaining = Math.max(0, 10000 - cash - coins)
+      this.remainingBetterLuckTarget.hidden = !validCash || betterLuck === blRemaining || cash + coins > 10000
+      this.remainingBetterLuckTarget.textContent = `Use remaining ${blRemaining / 100}%`
+    }
+
+    const total = cash + coins + betterLuck
+    const invalidTotal = this.hasBetterLuckShareTarget ? total !== 10000 : coins > limit
+    this.limitHintTarget.classList.toggle("text-danger", invalidTotal)
     if (!validCash) {
-      this.limitHintTarget.textContent = "Enter a cash pool percentage to see how much is available for coins."
+      this.limitHintTarget.textContent = "Enter a cash pool percentage to calculate the participant split."
+    } else if (this.hasBetterLuckShareTarget) {
+      const label = `${cash / 100}% cash pool · ${coins / 100}% coins · ${betterLuck / 100}% Better Luck = ${total / 100}%`
+      this.limitHintTarget.textContent = total === 10000 ? label : `${label} (must total 100%)`
     } else if (coins > limit) {
       this.limitHintTarget.textContent = `Coin winners can be at most ${limit / 100}%. Cash and coins must fit within 100%.`
     } else {
@@ -243,6 +272,12 @@ export default class extends Controller {
     const basisPoints = this.shareTargets.reduce((sum, input) => sum + Math.round((input.valueAsNumber || 0) * 100), 0)
     this.totalTarget.textContent = `${basisPoints / 100}% of budget assigned`
     this.totalTarget.dataset.complete = basisPoints === 10000
+    if (this.hasWinnerTotalTarget) {
+      const cashBp = Math.round((this.cashShareTarget.valueAsNumber || 0) * 100)
+      const winnerBp = this.winnerShareTargets.reduce((sum, input) => sum + Math.round((input.valueAsNumber || 0) * 100), 0)
+      this.winnerTotalTarget.textContent = `${winnerBp / 100}% / ${cashBp / 100}% winners assigned`
+      this.winnerTotalTarget.dataset.complete = cashBp > 0 && winnerBp === cashBp
+    }
   }
 
   ensureDays(duration) {

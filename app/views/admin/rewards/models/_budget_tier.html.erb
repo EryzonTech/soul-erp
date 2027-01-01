@@ -8,7 +8,7 @@
   <div>
     <%= label_tag "cash-tier-winner-#{index}", "Winner share (%)", class: "form-label" %>
     <%= number_field_tag "#{prefix}[winner_share]", row["winner_share"], id: "cash-tier-winner-#{index}", min: "0.01", max: 100, step: "0.01",
-      class: "form-control", data: { budget_input: true } %>
+      class: "form-control", data: { budget_input: true, rewards_budget_target: "winnerShare" } %>
   </div>
   <div>
     <%= label_tag "cash-tier-budget-#{index}", "Budget share (%)", class: "form-label" %>

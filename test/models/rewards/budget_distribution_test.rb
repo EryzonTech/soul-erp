@@ -6,15 +6,15 @@ module Rewards
       TemplateModels.install!(actor: users(:master_admin))
     end
 
-    test "each BeYa preset allocates the entire sample budget across sequential winners" do
+    test "each BeYa preset allocates the entire sample budget across total-population winners" do
       expected = {
-        "A" => [ 60, [ 1, 2, 2, 5, 5 ], [ 700, 150, 70, 50, 30 ] ],
-        "B" => [ 70, [ 1, 3, 4, 6, 6 ], [ 550, 200, 100, 80, 70 ] ],
-        "C" => [ 80, [ 1, 4, 6, 8, 7 ], [ 450, 200, 150, 100, 100 ] ],
-        "D" => [ 90, [ 1, 6, 8, 9, 9 ], [ 350, 200, 180, 140, 130 ] ],
-        "E" => [ 120, [ 1, 10, 16, 15, 14 ], [ 250, 200, 200, 180, 170 ] ],
-        "F" => [ 140, [ 1, 13, 22, 20, 17 ], [ 200, 180, 200, 210, 210 ] ],
-        "G" => [ 180, [ 1, 25, 33, 31, 24 ], [ 120, 180, 200, 250, 250 ] ]
+        "A" => [ 60, [ 2, 8, 10, 20, 20 ], [ 700, 150, 70, 50, 30 ] ],
+        "B" => [ 70, [ 2, 10, 14, 20, 24 ], [ 550, 200, 100, 80, 70 ] ],
+        "C" => [ 80, [ 2, 12, 16, 24, 26 ], [ 450, 200, 150, 100, 100 ] ],
+        "D" => [ 90, [ 2, 14, 20, 26, 28 ], [ 350, 200, 180, 140, 130 ] ],
+        "E" => [ 120, [ 2, 18, 30, 34, 36 ], [ 250, 200, 200, 180, 170 ] ],
+        "F" => [ 140, [ 2, 20, 36, 40, 42 ], [ 200, 180, 200, 210, 210 ] ],
+        "G" => [ 180, [ 2, 28, 44, 52, 54 ], [ 120, 180, 200, 250, 250 ] ]
       }
       expected.each do |code, (eligible, winners, allocations)|
         distribution = calculate(code)
@@ -45,6 +45,29 @@ module Rewards
       assert_equal({ 1000 => 14, 1100 => 10 }, rows.select { |row| row[:category] == "Small" }.pluck(:amount).tally)
       assert_equal 200, rows.pluck(:participant_id).uniq.size
       assert_equal 1_237, calculate("G", budget: 1_237).summary["allocated_rupees"]
+    end
+
+    test "model A with 100 participants awards exactly 30 cash winners matching 1, 4, 5, 10, 10" do
+      distribution = calculate("A", population: 100)
+      assert distribution.valid?, distribution.errors.inspect
+      assert_equal 30, distribution.summary["cash_winners"]
+      assert_equal [ 1, 4, 5, 10, 10 ], distribution.summary["tiers"].pluck("winners")
+      assert_equal 70, distribution.summary["better_luck"]
+    end
+
+    test "better_luck_share and tier winner shares must total 100% and cash pool" do
+      version = Model.budgeted.find_by!(template_code: "A").current_version.dup
+      version.assign_attributes(winning_share: 3000, coin_share: 2000, better_luck_share: 5000, coin_amount: 1)
+      assert version.valid?, version.errors.full_messages.inspect
+
+      version.better_luck_share = 4000
+      assert_not version.valid?
+      assert_includes version.errors[:better_luck_share].join, "100%"
+
+      version.better_luck_share = 5000
+      version.outcomes = version.outcomes.map { |row| row.merge("winner_share" => 100) }
+      assert_not version.valid?
+      assert_includes version.errors[:outcomes].join, "cash pool"
     end
 
     test "cash and coins use the whole roster and reserve disjoint groups" do

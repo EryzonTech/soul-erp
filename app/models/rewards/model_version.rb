@@ -3,6 +3,7 @@ module Rewards
     self.table_name = "reward_model_versions"
 
     belongs_to :model, class_name: "Rewards::Model", inverse_of: :versions
+    attr_accessor :better_luck_share
 
     validates :name, presence: true, length: { maximum: 120 }
     validates :status, inclusion: { in: %w[draft active inactive] }
@@ -36,6 +37,12 @@ module Rewards
       ((BASIS_POINTS - winning_share.to_i) * coin_share.to_i).fdiv(BASIS_POINTS).round
     end
 
+    def participant_better_luck_share
+      return better_luck_share unless better_luck_share.nil?
+
+      [ BASIS_POINTS - winning_share.to_i - participant_coin_share.to_i, 0 ].max
+    end
+
     def coin_recipient_count(population, cash_pool)
       available = population - cash_pool
       return available * coin_share / BASIS_POINTS unless coin_share_of_total?
@@ -52,6 +59,20 @@ module Rewards
 
     def validate_participant_shares
       return unless coin_share_of_total? && winning_share&.between?(1, BASIS_POINTS) && coin_share.present?
+
+      unless better_luck_share.nil?
+        unless better_luck_share.is_a?(Integer) && better_luck_share.between?(0, BASIS_POINTS)
+          errors.add(:better_luck_share, "must be from 0% to 100%")
+          return
+        end
+
+        total = winning_share + coin_share + better_luck_share
+        return if total == BASIS_POINTS
+
+        errors.add(:better_luck_share, "with cash pool and coin winners must total exactly 100% (currently #{total.fdiv(100).to_s.delete_suffix(".0")}%)")
+        return
+      end
+
       return if winning_share + coin_share <= BASIS_POINTS
 
       maximum = (BASIS_POINTS - winning_share).fdiv(100)
@@ -89,6 +110,9 @@ module Rewards
       end
       unless outcomes.sum { |row| row["budget_share"].to_i } == BASIS_POINTS
         errors.add(:outcomes, "tier budget shares must total exactly 100%")
+      end
+      if winning_share&.between?(1, BASIS_POINTS) && outcomes.sum { |row| row["winner_share"].to_i } != winning_share
+        errors.add(:outcomes, "tier winner shares must total the cash pool (#{winning_share.fdiv(100).to_s.delete_suffix(".0")}%)")
       end
     end
   end

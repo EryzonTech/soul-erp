@@ -41,15 +41,29 @@ module Rewards
       return unless valid?
 
       eligible = @population * @model.winning_share / BASIS_POINTS
-      remaining = eligible
-      tiers = @model.outcomes.map.with_index do |row, index|
-        winners = remaining * row.fetch("winner_share") / BASIS_POINTS
-        winners = 1 if index.zero? && remaining.positive? && winners.zero?
-        remaining -= winners
-        { "category" => row.fetch("category"), "budget_share" => row.fetch("budget_share"), "winners" => winners,
-          "allocation" => 0, "payout" => 0, "extra_winners" => 0 }
+      raw_tiers = @model.outcomes.map.with_index do |row, index|
+        exact_winners, remainder = (@population * row.fetch("winner_share")).divmod(BASIS_POINTS)
+        {
+          index: index,
+          remainder: remainder,
+          tier: {
+            "category" => row.fetch("category"), "budget_share" => row.fetch("budget_share"),
+            "winners" => exact_winners, "allocation" => 0, "payout" => 0, "extra_winners" => 0
+          }
+        }
       end
-      winners = eligible - remaining
+      leftover = eligible - raw_tiers.sum { |item| item[:tier]["winners"] }
+      if leftover.positive?
+        raw_tiers.sort_by { |item| [ -item[:remainder], item[:index] ] }.first(leftover).each do |item|
+          item[:tier]["winners"] += 1
+        end
+      elsif leftover.negative?
+        raw_tiers.sort_by { |item| [ item[:remainder], -item[:index] ] }.first(-leftover).each do |item|
+          item[:tier]["winners"] -= 1 if item[:tier]["winners"].positive?
+        end
+      end
+      tiers = raw_tiers.map { |item| item[:tier] }
+      winners = tiers.sum { |tier| tier.fetch("winners") }
       errors[:assignment_ids] = "The selected model needs more eligible participants to produce a cash winner." if winners.zero?
       allocate_cash(tiers) if winners.positive?
       coin_recipients = @model.coin_recipient_count(@population, eligible)
