@@ -15,15 +15,25 @@
         rewards_budget_ag_models_value: ag_model_ids.to_json,
         rewards_options_url_value: options_admin_rewards_campaigns_path,
         rewards_options_assignment_groups_value: (locked ? nil : @available_assignment_groups),
+        rewards_options_section_groups_value: (locked ? nil : @available_section_groups),
         rewards_options_today_value: Rewards::ZONE.today.iso8601 } do |f| %>
     <%= hidden_field_tag :expected_version_id, @expected_version_id if @campaign.persisted? %>
     <% if locked %>
-      <% %i[institute_ids assignment_ids].each do |field| %>
+      <% %i[institute_ids assignment_ids section_ids].each do |field| %>
         <% @version.public_send(field).each do |id| %><%= hidden_field_tag "reward_campaign[#{field}][]", id, id: nil %><% end %>
       <% end %>
       <% %i[calendar daily_budgets budget_overrides].each do |field| %>
         <% @version.public_send(field).each do |day, value| %>
           <%= hidden_field_tag "reward_campaign[#{field}][#{day}]", value, id: nil %>
+        <% end %>
+      <% end %>
+      <% (@version.budget_allocations || {}).each do |group, entries| %>
+        <% if entries.is_a?(Array) %>
+          <% entries.each do |val| %><%= hidden_field_tag "reward_campaign[budget_allocations][#{group}][]", val, id: nil %><% end %>
+        <% elsif entries.is_a?(Hash) %>
+          <% entries.each do |id, value| %>
+            <%= hidden_field_tag "reward_campaign[budget_allocations][#{group}][#{id}]", value, id: nil %>
+          <% end %>
         <% end %>
       <% end %>
       <% %i[starts_on ends_on model_version_id budget_rupees daily_schedule].each do |field| %>
@@ -34,46 +44,70 @@
       <div class="reward-flow">
         <section class="reward-panel" aria-labelledby="reward-campaign-details">
           <header class="reward-panel-heading">
-            <h2 id="reward-campaign-details" class="h5 fw-semibold">Campaign details</h2>
+            <h2 id="reward-campaign-details" class="h5 fw-semibold"><span class="reward-step-num">1</span> Basics &amp; dates</h2>
             <span><span class="visually-hidden">Current status</span> <%= reward_status_badge(@saved_status == "inactive" ? "paused" : @saved_status) %></span>
           </header>
           <div class="reward-panel-body">
             <%= f.hidden_field :status, value: @saved_status %>
-            <%= f.label :name, "Campaign name", class: "form-label" %>
-            <%= f.text_field :name, required: true, maxlength: 120, class: "form-control" %>
-            <%= reward_field_errors(@field_errors, :name) %>
+            <div class="row g-3">
+              <div class="col-md-6">
+                <%= f.label :name, "Campaign name", class: "form-label" %>
+                <%= f.text_field :name, required: true, maxlength: 120, class: "form-control" %>
+                <%= reward_field_errors(@field_errors, :name) %>
+              </div>
+              <div class="col-sm-6 col-md-3">
+                <%= f.label :starts_on, "First day to earn", class: "form-label" %>
+                <%= f.date_field :starts_on, class: "form-control",
+                  disabled: locked, data: { budget_input: true, rewards_options_target: "campaignStart",
+                    action: "input->rewards-options#syncAssignmentBulk change->rewards-options#syncAssignmentBulk" } %>
+              </div>
+              <div class="col-sm-6 col-md-3">
+                <%= f.label :ends_on, "Last day to earn", class: "form-label" %>
+                <%= f.date_field :ends_on, class: "form-control",
+                  disabled: locked, data: { budget_input: true, rewards_options_target: "campaignEnd",
+                    action: "input->rewards-options#syncAssignmentBulk change->rewards-options#syncAssignmentBulk" } %>
+              </div>
+            </div>
+            <%= reward_field_errors(@field_errors, :starts_on, :ends_on) %>
+            <p class="form-text mt-2 mb-0">Dates and login times use India Standard Time (IST).</p>
           </div>
         </section>
 
-        <section class="reward-panel" aria-labelledby="reward-campaign-audience">
-          <header class="reward-panel-heading"><h2 id="reward-campaign-audience" class="h5 fw-semibold">Who can earn</h2></header>
+        <section class="reward-panel" aria-labelledby="reward-campaign-audience" id="reward-campaign-audience-panel">
+          <header class="reward-panel-heading">
+            <h2 id="reward-campaign-audience" class="h5 fw-semibold"><span class="reward-step-num">2</span> Who can earn</h2>
+            <span class="reward-roster-pill" aria-live="polite"><i class="bi bi-people-fill" aria-hidden="true"></i> <strong data-rewards-budget-target="population"><%= number_with_delimiter(@participant_count) %></strong> eligible</span>
+          </header>
           <div class="reward-panel-body">
-            <fieldset class="row g-3" <%= "disabled" if locked %>>
-              <legend class="visually-hidden">Select institutes and assignments</legend>
-              <div class="col-md-6">
+            <fieldset class="reward-audience-grid" <%= "disabled" if locked %>>
+              <legend class="visually-hidden">Select institutes, assignments, and optional sections</legend>
+              <div>
                 <%= render "picker", target: "institutes", label: "Institutes", select_all: "Select all institutes", name: "reward_campaign[institute_ids][]",
                   options: @institutes.map { |institute| [institute.id, institute.name] }, selected: @version.institute_ids, empty: "No institutes are available." %>
               </div>
-              <div class="col-md-6">
+              <div>
                 <%= render "picker", target: "assignments", label: "Linked assignments", select_all: "Select all assignments", name: "reward_campaign[assignment_ids][]",
                   groups: @assignment_groups, selected: @version.assignment_ids,
                   empty: @version.institute_ids.empty? ? "Choose an institute to see its assignments." : "There are no assignments for these institutes." %>
               </div>
+              <div>
+                <%= render "picker", target: "sections", label: "Sections (optional)", select_all: "Select all sections", name: "reward_campaign[section_ids][]",
+                  groups: @section_groups, selected: @version.section_ids,
+                  info: "If no sections are selected, all sections from the selected institutes and linked assignments are included by default.",
+                  empty: @version.institute_ids.empty? ? "Choose an institute to filter sections." : "There are no active sections for these institutes." %>
+              </div>
             </fieldset>
-            <p class="reward-campaign-roster" aria-live="polite"><i class="bi bi-people" aria-hidden="true"></i><strong data-rewards-budget-target="population"><%= number_with_delimiter(@participant_count) %></strong> eligible participants in linked assignments</p>
-            <details class="reward-eligibility">
+            <details class="reward-eligibility mt-3">
               <summary><i class="bi bi-info-circle" aria-hidden="true"></i> Who is eligible?</summary>
               <ul class="mb-0">
                 <li><strong>Active participants</strong> in the selected institutes (deleted or inactive accounts are excluded).</li>
-                <li><strong>Assigned to a linked assignment</strong> directly or through their section. Each person is counted only once.</li>
+                <li><strong>Assigned to a linked assignment</strong> directly or through their section. Leave <strong>Sections</strong> unchecked to include all sections.</li>
                 <li><strong>Open assignments only:</strong> linked assignments must be active and match your campaign dates.</li>
-                <li><strong>Locked at activation:</strong> when you activate the campaign, the participant list is saved. Participants still need access when they complete an activity to earn a reward.</li>
+                <li><strong>Locked at activation:</strong> when you activate the campaign, the participant list is saved.</li>
               </ul>
             </details>
-            <p class="form-text mt-3 mb-0">Link assignments to award cards for starting, submitting, or answering selected questions.</p>
-            <p class="form-text mb-0">Select all includes active assignments that overlap the earning window and run through the last earning day.</p>
-            <p class="form-text mb-0" data-rewards-options-target="assignmentStatus" role="status"></p>
-            <%= reward_field_errors(@field_errors, :institute_ids, :assignment_ids) %>
+            <p class="form-text mt-2 mb-0" data-rewards-options-target="assignmentStatus" role="status"></p>
+            <%= reward_field_errors(@field_errors, :institute_ids, :assignment_ids, :section_ids) %>
             <p hidden class="small text-danger mt-2 mb-0" role="alert" data-rewards-options-target="error">
               Questions could not load.
               <button type="button" class="btn reward-admin-button" data-action="rewards-options#refreshQuestions">Retry</button>
@@ -82,18 +116,8 @@
         </section>
 
         <section class="reward-panel" aria-labelledby="reward-campaign-triggers">
-          <header class="reward-panel-heading"><h2 id="reward-campaign-triggers" class="h5 fw-semibold">When and how they earn</h2></header>
+          <header class="reward-panel-heading"><h2 id="reward-campaign-triggers" class="h5 fw-semibold"><span class="reward-step-num">3</span> Triggers</h2></header>
           <div class="reward-panel-body d-grid gap-2">
-            <div class="row g-3 mb-1">
-              <div class="col-sm-6"><%= f.label :starts_on, "First day to earn", class: "form-label" %><%= f.date_field :starts_on, class: "form-control",
-                disabled: locked, data: { budget_input: true, rewards_options_target: "campaignStart",
-                  action: "input->rewards-options#syncAssignmentBulk change->rewards-options#syncAssignmentBulk" } %></div>
-              <div class="col-sm-6"><%= f.label :ends_on, "Last day to earn", class: "form-label" %><%= f.date_field :ends_on, class: "form-control",
-                disabled: locked, data: { budget_input: true, rewards_options_target: "campaignEnd",
-                  action: "input->rewards-options#syncAssignmentBulk change->rewards-options#syncAssignmentBulk" } %></div>
-            </div>
-            <%= reward_field_errors(@field_errors, :starts_on, :ends_on) %>
-            <p class="form-text mb-2">Dates and login times use India Standard Time.</p>
             <%= reward_field_errors(@field_errors, :triggers) %>
             <% Rewards::CampaignVersion::TRIGGERS.each do |key, title| %>
               <% options = @version.triggers.fetch(key, {}) %>
@@ -143,12 +167,30 @@
 
       <section class="reward-panel" aria-labelledby="reward-campaign-schedule" id="reward-campaign-distribution">
         <header class="reward-panel-heading">
-          <h2 id="reward-campaign-schedule" class="h5 fw-semibold">What they can win</h2>
+          <h2 id="reward-campaign-schedule" class="h5 fw-semibold"><span class="reward-step-num">4</span> Rewards &amp; budget</h2>
           <span class="reward-admin-icon" aria-hidden="true"><i class="bi bi-wallet2"></i></span>
         </header>
         <div class="reward-panel-body">
-          <% if locked %><p class="small text-muted">The model, schedule, budget, earning dates, and assignment roster were fixed at first activation.</p><% end %>
-          <div class="row g-3" data-rewards-budget-target="singleModelSection">
+          <% if locked %><p class="small text-muted">The model, schedule, budget, earning dates, and roster were fixed at first activation.</p><% end %>
+
+          <div class="reward-mode-switch-wrap" data-rewards-budget-target="scheduleOption">
+            <%= f.check_box :daily_schedule, include_hidden: false, disabled: locked, class: "visually-hidden",
+              data: { budget_input: true, rewards_budget_target: "daily" } %>
+            <div class="reward-mode-switch" role="tablist" aria-label="Reward mode">
+              <button type="button" role="tab" class="reward-mode-tab" data-rewards-budget-target="singleModeTab"
+                data-action="click->rewards-budget#selectSingleMode" aria-selected="<%= !@version.daily_schedule? %>" tabindex="<%= @version.daily_schedule? ? -1 : 0 %>" <%= "disabled" if locked %>>
+                <i class="bi bi-sliders" aria-hidden="true"></i>
+                <span>Single reward model</span>
+              </button>
+              <button type="button" role="tab" class="reward-mode-tab" data-rewards-budget-target="dailyModeTab"
+                data-action="click->rewards-budget#selectDailyMode" aria-selected="<%= @version.daily_schedule? %>" tabindex="<%= @version.daily_schedule? ? 0 : -1 %>" <%= "disabled" if locked %>>
+                <i class="bi bi-calendar3" aria-hidden="true"></i>
+                <span>Daily schedule</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="row g-3 mt-1" data-rewards-budget-target="singleModelSection" <%= "hidden" if @version.daily_schedule? %>>
             <div class="col-sm-6">
               <%= f.label :model_version_id, "Reward model", class: "form-label" %>
               <%= f.select :model_version_id, options_for_select(model_options, @version.model_version_id),
@@ -167,14 +209,29 @@
             </div>
           </div>
           <%= reward_field_errors(@field_errors, :model_version) %>
-          <div class="form-check mt-3 pt-3 border-top" data-rewards-budget-target="scheduleOption">
-            <%= f.check_box :daily_schedule, include_hidden: false, disabled: locked, class: "form-check-input",
-              data: { budget_input: true, rewards_budget_target: "daily" } %>
-            <%= f.label :daily_schedule, "Set a model and budget for each day", class: "form-check-label fw-semibold" %>
-            <p class="form-text mt-1 mb-0">Independent of the single reward model above. Assigns a model per day and splits each model’s budget across its days.</p>
-          </div>
           <%= render "daily_schedule", locked: locked, model_options: model_options, ag_model_ids: ag_model_ids %>
           <div class="reward-campaign-budget-preview" data-rewards-budget-target="previewPanel" <%= "hidden" unless budgeted || @version.daily_schedule? %>>
+            <% selected_split_by = Array(@version.budget_allocations&.dig("split_by")).map(&:to_s) %>
+            <div class="reward-split-toggles" role="group" aria-label="Budget split options">
+              <div class="reward-split-toggles-header">
+                <strong class="small">Budget split mode</strong>
+                <span class="reward-split-mode-label" data-rewards-budget-target="splitModeLabel">Global pool</span>
+              </div>
+              <div class="reward-split-toggle-pills">
+                <% [
+                  ["institute", "Per institute", "bi-building"],
+                  ["assignment", "Per assignment", "bi-clipboard-check"],
+                  ["section", "Per section", "bi-diagram-3"]
+                ].each do |mode, label, icon| %>
+                  <label class="reward-split-toggle-pill">
+                    <%= check_box_tag "reward_campaign[budget_allocations][split_by][]", mode, selected_split_by.include?(mode),
+                      id: "reward-split-#{mode}", disabled: locked, data: { budget_input: true } %>
+                    <i class="bi <%= icon %>" aria-hidden="true"></i>
+                    <span><%= label %></span>
+                  </label>
+                <% end %>
+              </div>
+            </div>
             <h3 class="h6 mt-3"><%= locked ? "Reserved distribution" : "Distribution preview" %></h3>
             <div data-rewards-budget-target="preview" aria-live="polite">
               <%= render "admin/rewards/budget_preview", **@budget_preview %>
@@ -243,22 +300,24 @@
         <ul class="mb-0"><% @overlapping_campaigns.each do |version| %><li><%= version.name %></li><% end %></ul>
       </section>
     <% end %>
-    <p class="reward-campaign-summary" data-rewards-options-target="summary" aria-live="polite" hidden></p>
-    <div class="reward-form-actions">
-      <%= link_to "Cancel", admin_rewards_root_path, class: "btn btn-outline-secondary rounded-3" %>
-      <% if @revision_conflict %>
-        <%= link_to "Open current version", edit_admin_rewards_campaign_path(@campaign), class: "btn btn-primary rounded-3" %>
-      <% else %>
-        <% if @saved_status == "active" %>
-          <%# Keep implicit submission on the review path until the admin chooses Save anyway or Pause. %>
-          <%= f.submit "Save changes", class: "btn btn-primary rounded-3", hidden: @overlap_confirmation.present? %>
-          <%= button_tag "Pause campaign", name: :campaign_status, value: "inactive", class: "btn btn-outline-secondary rounded-3" %>
+    <div class="reward-sticky-actions">
+      <p class="reward-sticky-summary mb-0" data-rewards-options-target="summary" aria-live="polite" hidden></p>
+      <div class="reward-form-actions m-0">
+        <%= link_to "Cancel", admin_rewards_root_path, class: "btn btn-outline-secondary rounded-3" %>
+        <% if @revision_conflict %>
+          <%= link_to "Open current version", edit_admin_rewards_campaign_path(@campaign), class: "btn btn-primary rounded-3" %>
         <% else %>
-          <%= f.submit @saved_status == "inactive" ? "Save changes" : "Save draft", class: "btn btn-outline-secondary rounded-3" %>
-          <%= button_tag "Activate campaign", name: :campaign_status, value: "active", class: "btn btn-primary rounded-3" unless @overlap_confirmation %>
+          <% if @saved_status == "active" %>
+            <%# Keep implicit submission on the review path until the admin chooses Save anyway or Pause. %>
+            <%= f.submit "Save changes", class: "btn btn-primary rounded-3", hidden: @overlap_confirmation.present? %>
+            <%= button_tag "Pause campaign", name: :campaign_status, value: "inactive", class: "btn btn-outline-secondary rounded-3" %>
+          <% else %>
+            <%= f.submit @saved_status == "inactive" ? "Save changes" : "Save draft", class: "btn btn-outline-secondary rounded-3" %>
+            <%= button_tag "Activate campaign", name: :campaign_status, value: "active", class: "btn btn-primary rounded-3" unless @overlap_confirmation %>
+          <% end %>
+          <%= button_tag "Save anyway", name: :confirm_overlap, value: @overlap_confirmation, class: "btn btn-primary rounded-3" if @overlap_confirmation %>
         <% end %>
-        <%= button_tag "Save anyway", name: :confirm_overlap, value: @overlap_confirmation, class: "btn btn-primary rounded-3" if @overlap_confirmation %>
-      <% end %>
+      </div>
     </div>
   <% end %>
 <% end %>

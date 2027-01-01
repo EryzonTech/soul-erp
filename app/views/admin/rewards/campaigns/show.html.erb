@@ -60,7 +60,7 @@
               <% end %>
             </dd>
           </div>
-          <div class="col-sm-6 col-md-6">
+          <div class="col-sm-6 col-md-4">
             <dt class="small text-muted fw-semibold">Reward model</dt>
             <dd class="mb-0 mt-1">
               <% if @model_version %>
@@ -72,10 +72,17 @@
               <% end %>
             </dd>
           </div>
-          <div class="col-sm-6 col-md-6">
+          <div class="col-sm-6 col-md-4">
             <dt class="small text-muted fw-semibold">Schedule type</dt>
             <dd class="mb-0 mt-1">
               <%= @version.daily_schedule? ? "Daily model & budget schedule" : "Single reward model" %>
+            </dd>
+          </div>
+          <div class="col-sm-6 col-md-4">
+            <dt class="small text-muted fw-semibold">Budget split mode</dt>
+            <dd class="mb-0 mt-1">
+              <% split_modes = Rewards::ScopedBudgetDistribution::VALID_MODES & Array(@version.budget_allocations&.dig("split_by")).map(&:to_s) %>
+              <%= split_modes.any? ? split_modes.map(&:titleize).join(" → ") : "Global pool" %>
             </dd>
           </div>
         </dl>
@@ -88,7 +95,7 @@
       </header>
       <div class="reward-panel-body">
         <div class="row g-3">
-          <div class="col-md-6">
+          <div class="col-md-4">
             <h3 class="h6 fw-semibold">Institutes (<%= @institutes.size %>)</h3>
             <% if @institutes.any? %>
               <ul class="list-unstyled mb-0 d-flex flex-wrap gap-2">
@@ -100,7 +107,7 @@
               <p class="small text-muted mb-0">None linked.</p>
             <% end %>
           </div>
-          <div class="col-md-6">
+          <div class="col-md-4">
             <h3 class="h6 fw-semibold">Linked assignments (<%= @assignments.size %>)</h3>
             <% if @assignments.any? %>
               <ul class="mb-0 ps-3 small">
@@ -115,6 +122,18 @@
               </ul>
             <% else %>
               <p class="small text-muted mb-0">None linked.</p>
+            <% end %>
+          </div>
+          <div class="col-md-4">
+            <h3 class="h6 fw-semibold">Sections (<%= @sections.any? ? @sections.size : "All" %>)</h3>
+            <% if @sections.any? %>
+              <ul class="list-unstyled mb-0 d-flex flex-wrap gap-2">
+                <% @sections.each do |section| %>
+                  <li><span class="reward-activity-chip"><%= section.name %> <span class="text-muted">· <%= section.institute.name %></span></span></li>
+                <% end %>
+              </ul>
+            <% else %>
+              <p class="small text-muted mb-0">All sections included.</p>
             <% end %>
           </div>
         </div>

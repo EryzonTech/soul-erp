@@ -64,8 +64,21 @@ module Rewards
         next if rules.empty?
 
         model = version.selected_model_version(event.occurred_on)
-        entry = campaign.budget_plan&.entries&.find_by(participant_id: participant.id,
+        section_id = participant.user&.section_id.to_i
+        next if version.section_ids.present? && !version.section_ids.include?(section_id)
+
+        entries = campaign.budget_plan&.entries&.where(participant_id: participant.id,
           institute_id: event.institute_id, earning_day: version.earning_day(event.occurred_on))
+        entry = if event.assignment_id.present?
+          entries&.find_by(assignment_id: event.assignment_id, section_id: section_id) ||
+            entries&.find_by(assignment_id: event.assignment_id, section_id: 0) ||
+            entries&.find_by(assignment_id: 0, section_id: section_id) ||
+            entries&.find_by(assignment_id: 0, section_id: 0)
+        else
+          entries&.find_by(assignment_id: 0, section_id: section_id) ||
+            entries&.find_by(assignment_id: 0, section_id: 0) ||
+            entries&.order(Arel.sql("first_card_id IS NOT NULL ASC, assignment_id ASC, section_id ASC"))&.first
+        end
         next unless entry
 
         Match.create_or_find_by!(event: event, campaign_version: version) do |match|

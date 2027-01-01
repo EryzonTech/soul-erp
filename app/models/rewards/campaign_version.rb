@@ -13,8 +13,8 @@ module Rewards
     ASSIGNMENT_TRIGGERS = %w[assignment_start assignment_submit selected_question].freeze
     TRIGGER_ACTIVITIES = { "first_login" => "login", "timed_login" => "login", "selected_question" => "assignment_submit" }.freeze
     LIMITS = { "day" => "Once per day", "assignment" => "Once per assignment", "campaign" => "Once per campaign" }.freeze
-    CONFIG_ATTRIBUTES = %w[name status description rules institute_ids assignment_ids model_version_id starts_on ends_on reveal_by daily_cap triggers calendar budget_rupees daily_schedule daily_budgets budget_overrides].freeze
-    FROZEN_BUDGET_ATTRIBUTES = %w[institute_ids assignment_ids model_version_id starts_on ends_on budget_rupees daily_schedule daily_budgets budget_overrides calendar].freeze
+    CONFIG_ATTRIBUTES = %w[name status description rules institute_ids assignment_ids section_ids model_version_id starts_on ends_on reveal_by daily_cap triggers calendar budget_rupees daily_schedule daily_budgets budget_overrides budget_allocations].freeze
+    FROZEN_BUDGET_ATTRIBUTES = %w[institute_ids assignment_ids section_ids model_version_id starts_on ends_on budget_rupees daily_schedule daily_budgets budget_overrides calendar budget_allocations].freeze
     MAX_BUDGET_RUPEES = 9_223_372_036_854_775_807
 
     belongs_to :campaign, class_name: "Rewards::Campaign", inverse_of: :versions
@@ -127,6 +127,9 @@ module Rewards
       self.class.latest.funded.where(status: "active").where.not(campaign_id: campaign_id)
         .where("starts_on <= ? AND ends_on >= ?", ends_on, [ starts_on, today ].max)
         .where("institute_ids && ARRAY[?]::bigint[]", institute_ids).order(:name, :id).select do |other|
+          section_overlap = section_ids.empty? || other.section_ids.empty? || section_ids.intersect?(other.section_ids)
+          next false unless section_overlap
+
           shared_activities = trigger_activities & other.trigger_activities
           shared_activities.intersect?(%w[login attendance]) ||
             (shared_activities.any? && assignment_ids.intersect?(other.assignment_ids))
@@ -226,6 +229,9 @@ module Rewards
       end
       assignments = live_assignments.pluck(:id, :end_date)
       errors.add(:assignment_ids, "must belong to the selected institutes") if assignments.size != assignment_ids.size
+      if section_ids.any? && Section.where(id: section_ids, institute_id: institute_ids).count != section_ids.size
+        errors.add(:section_ids, "must belong to the selected institutes")
+      end
       errors.add(:ends_on, "must be on or after the start date") if starts_on && ends_on && ends_on < starts_on
       errors.add(:reveal_by, "must be on or after the issuance end date") if reveal_by && ends_on && reveal_by < ends_on
       earliest_deadline = assignments.map { |_, deadline| deadline.to_date }.min
@@ -311,12 +317,82 @@ module Rewards
       if raw_budget.present? && !valid_budget_rupees?
         errors.add(:budget_rupees, "must be a positive whole-rupee amount")
       end
+      validate_budget_allocations
       return unless status == "active" && budgeted?
 
       errors.add(:budget_rupees, "is required") if raw_budget.blank? && !daily_schedule?
       errors.add(:assignment_ids, "must include an assignment") if assignment_ids.empty?
       if assignment_ids.any? && ends_on && AssignmentRoster.new(self).assignments.count != assignment_ids.size
         errors.add(:assignment_ids, "must be active and available during the earning window")
+      end
+      if institute_ids.size > 1 && assignment_ids.any?
+        covered_institutes = live_assignments.distinct.pluck(:institute_id)
+        if (institute_ids - covered_institutes).any?
+          errors.add(:assignment_ids, "must include at least one linked assignment for each selected institute")
+        end
+      end
+    end
+
+    def validate_budget_allocations
+      return if budget_allocations.blank?
+      unless budget_allocations.is_a?(Hash)
+        errors.add(:budget_allocations, "must be a valid mapping")
+        return
+      end
+
+      { "institutes" => institute_ids, "assignments" => assignment_ids }.each do |group, allowed_ids|
+        entries = budget_allocations[group]
+        next if entries.blank?
+
+        unless entries.is_a?(Hash)
+          errors.add(:budget_allocations, "#{group} allocations must be a valid mapping")
+          next
+        end
+        allowed = allowed_ids.to_set(&:to_s)
+        entries.each do |key, value|
+          unless allowed.include?(key.to_s)
+            errors.add(:budget_allocations, "contains an unselected #{group.singularize}")
+            next
+          end
+          unless value.is_a?(Integer) && value.between?(1, MAX_BUDGET_RUPEES)
+            errors.add(:budget_allocations, "#{group.singularize} budgets must be positive whole rupees")
+          end
+        end
+      end
+
+      split_by = budget_allocations["split_by"]
+      if split_by.present?
+        unless split_by.is_a?(Array) && (split_by.map(&:to_s) - ScopedBudgetDistribution::VALID_MODES).empty?
+          errors.add(:budget_allocations, "split modes must be institute, assignment, or section")
+        end
+      end
+
+      sections = budget_allocations["sections"]
+      return if sections.blank?
+      unless sections.is_a?(Hash)
+        errors.add(:budget_allocations, "sections allocations must be a valid mapping")
+        return
+      end
+
+      use_composite = Array(split_by).map(&:to_s).include?("assignment")
+      allowed_keys = if use_composite
+        scope = AssignmentSection.where(assignment_id: assignment_ids)
+        scope = scope.where(section_id: section_ids) if section_ids.present?
+        scope.pluck(:assignment_id, :section_id)
+          .map { |aid, sid| "#{aid}:#{sid}" }.to_set
+      else
+        scope = Section.where(institute_id: institute_ids)
+        scope = scope.where(id: section_ids) if section_ids.present?
+        scope.pluck(:id).map(&:to_s).to_set
+      end
+      sections.each do |key, value|
+        unless allowed_keys.include?(key.to_s)
+          errors.add(:budget_allocations, "contains an unselected section")
+          next
+        end
+        unless value.is_a?(Integer) && value.between?(1, MAX_BUDGET_RUPEES)
+          errors.add(:budget_allocations, "section budgets must be positive whole rupees")
+        end
       end
     end
   end

@@ -1,7 +1,8 @@
 <% groups = local_assigns.fetch(:groups) { [{ options: options }] } %>
 <% selected_ids = Array(selected).to_set %>
+<% info = local_assigns[:info] %>
 <fieldset class="reward-picker" data-rewards-options-target="<%= target %>" data-action="change->rewards-options#changePicker">
-  <legend class="form-label"><%= label %> <span class="text-muted fw-normal" data-reward-options-selected-count>(<%= selected_ids.size %>)</span></legend>
+  <legend class="form-label reward-field-label"><%= label %> <span class="text-muted fw-normal" data-reward-options-selected-count>(<%= selected_ids.size %>)</span><% if info.present? %> <span class="reward-field-info" tabindex="0" role="button" aria-label="About <%= label %>"><i class="bi bi-info-circle" aria-hidden="true"></i><span class="reward-info-tooltip reward-info-tooltip--end" role="tooltip"><%= info %></span></span><% end %></legend>
   <% if target == "questions" %>
     <div class="reward-question-filters">
       <div class="reward-question-filter-grid">
@@ -63,7 +64,7 @@
   </label>
   <div class="reward-picker-list" data-reward-options-list>
     <% groups.each do |group| %>
-      <%= render "picker_group", group: group, name: name, selected_ids: selected_ids %>
+      <%= render "picker_group", group: group, name: name, selected_ids: selected_ids, picker_target: target %>
     <% end %>
     <p class="reward-picker-empty" data-reward-options-empty <%= "hidden" if groups.any? { |group| group[:options].any? } %>><%= empty %></p>
   </div>
@@ -75,7 +76,7 @@
   </template>
   <% if local_assigns.key?(:groups) %>
     <template data-reward-options-group-template>
-      <%= render "picker_group", group: { id: "", label: "", options: [] }, name: name, selected_ids: selected_ids %>
+      <%= render "picker_group", group: { id: "", label: "", options: [] }, name: name, selected_ids: selected_ids, picker_target: target %>
     </template>
   <% end %>
 </fieldset>

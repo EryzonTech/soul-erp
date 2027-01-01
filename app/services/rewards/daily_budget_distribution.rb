@@ -18,11 +18,8 @@ module Rewards
     def each_batch
       raise ArgumentError, "Daily reservations require a valid roster" unless @reserve && valid?
 
-      @days.each do |day, distribution, members|
-        distribution.outcomes_for(members).each_slice(1_000) do |batch|
-          batch.each { |entry| entry[:earning_day] = day }
-          yield batch
-        end
+      @days.each do |scoped|
+        scoped.each_batch { |batch| yield batch }
       end
     end
 
@@ -57,28 +54,24 @@ module Rewards
         return
       end
 
-      # All linked assignments run through the campaign end. Membership can grow at each start date.
-      starts = @roster.assignments.pluck(:start_date).map(&:to_date).uniq
       days = []
-      population = nil
-      members = nil
+      population = 0
       (first..last).each do |date|
         day = @version.earning_day(date)
         model = models.fetch(@version.selected_model_id(date))
-        if date == first || starts.include?(date)
-          members = @roster.members(on: date) if @reserve
-          population = @reserve ? members.size : @roster.count(on: date)
-        end
-
         budget = split.amount_for(day) || @version.daily_budgets.fetch(@version.schedule_key(date))
-        distribution = BudgetDistribution.new(model, budget_rupees: budget, population: population)
-        unless distribution.valid?
-          distribution.errors.each { |key, message| @errors[key] = "#{date} (#{model.name}): #{message}" }
+        split_overrides = { "split_by" => Array(@version.budget_allocations&.dig("split_by")) }
+        scoped = ScopedBudgetDistribution.new(@version, roster: @roster, model_version: model,
+          total_budget: budget, earning_day: day, date: date, reserve: @reserve, overrides: split_overrides)
+        unless scoped.valid?
+          scoped.errors.each { |key, message| @errors[key] = "#{date} (#{model.name}): #{message}" }
           return
         end
 
-        @days << [ day, distribution, members ] if @reserve
-        days << distribution.summary.slice("population", "cash_winners", "coin_recipients", "better_luck", "allocated_rupees")
+        @days << scoped if @reserve
+        population = scoped.summary.fetch("population")
+        days << scoped.summary.slice("population", "cash_winners", "coin_recipients", "better_luck",
+          "allocated_rupees", "institutes", "flat_assignments", "flat_sections")
           .merge("date" => date.iso8601, "model" => model.name, "model_version_id" => model.id)
       end
       allocated = days.sum { |row| row.fetch("allocated_rupees") }

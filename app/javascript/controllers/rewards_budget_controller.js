@@ -4,7 +4,7 @@ export default class extends Controller {
   static targets = ["tiers", "template", "add", "share", "winnerShare", "total", "winnerTotal", "cashShare", "coinShare", "betterLuckShare", "coinField", "remaining", "remainingBetterLuck", "limitHint",
     "sampleBudget", "samplePopulation", "preview", "previewPanel", "manualPreview", "population", "singleModelSection", "selectedModel",
     "budgetField", "scheduleOption", "dateHint", "daily", "schedule", "weeks", "week", "weekTemplate", "dayTemplate", "copySelect", "day",
-    "scheduleTotal", "budgetHint", "split"]
+    "scheduleTotal", "budgetHint", "split", "singleModeTab", "dailyModeTab", "splitModeLabel"]
   static values = { url: String, campaign: Boolean, locked: Boolean, agModels: Array }
 
   connect() {
@@ -26,6 +26,12 @@ export default class extends Controller {
     if (this.lockedValue || !target.matches("[data-budget-input], [data-reward-options-item], [data-reward-options-select-all]")) return
 
     if (this.campaignValue) {
+      if (target.matches("[data-allocation-input]")) {
+        if (type === "input") return
+
+        this.queuePreview()
+        return
+      }
       const cell = target.closest(".reward-schedule-day")
       if (cell && target.type === "number") {
         const fixed = cell.querySelector("input[data-fixed]")
@@ -233,6 +239,43 @@ export default class extends Controller {
     focusTarget.focus()
   }
 
+  selectSingleMode() {
+    if (this.lockedValue || !this.dailyTarget.checked) return
+
+    this.dailyTarget.checked = false
+    this.syncFields()
+    this.queuePreview()
+  }
+
+  selectDailyMode() {
+    if (this.lockedValue || this.dailyTarget.checked) return
+
+    this.dailyTarget.checked = true
+    this.syncFields()
+    this.queuePreview()
+  }
+
+  updateSplitModeLabel() {
+    if (!this.hasSplitModeLabelTarget) return
+
+    const modes = Array.from(
+      this.element.querySelectorAll("[name='reward_campaign[budget_allocations][split_by][]']:checked"),
+      input => input.value
+    )
+    const key = ["institute", "assignment", "section"].filter(m => modes.includes(m)).join("+")
+    const labels = {
+      "": "Global pool",
+      "institute": "Per institute",
+      "assignment": "Per assignment (flat)",
+      "section": "Per section (flat)",
+      "institute+assignment": "Institute → Assignment",
+      "institute+section": "Institute → Section",
+      "assignment+section": "Assignment → Section",
+      "institute+assignment+section": "Institute → Assignment → Section"
+    }
+    this.splitModeLabelTarget.textContent = labels[key] || "Global pool"
+  }
+
   syncFields() {
     if (this.campaignValue) {
       const daily = this.dailyTarget.checked
@@ -240,9 +283,18 @@ export default class extends Controller {
       this.scheduleOptionTarget.hidden = false
       this.dailyTarget.disabled = this.lockedValue
 
+      if (this.hasSingleModeTabTarget) {
+        this.singleModeTabTarget.setAttribute("aria-selected", String(!daily))
+        this.singleModeTabTarget.tabIndex = daily ? -1 : 0
+      }
+      if (this.hasDailyModeTabTarget) {
+        this.dailyModeTabTarget.setAttribute("aria-selected", String(daily))
+        this.dailyModeTabTarget.tabIndex = daily ? 0 : -1
+      }
+
       this.selectedModelTarget.disabled = this.lockedValue || daily
       if (this.hasSingleModelSectionTarget) {
-        this.singleModelSectionTarget.classList.toggle("opacity-50", daily)
+        this.singleModelSectionTarget.hidden = daily
       }
 
       const amount = this.selectedModelTarget.selectedOptions[0]?.dataset.modelBudget
@@ -258,6 +310,7 @@ export default class extends Controller {
       this.scheduleTarget.disabled = this.lockedValue || !daily
       if (daily) this.syncSchedule()
       this.previewPanelTarget.hidden = !(daily || budgeted)
+      this.updateSplitModeLabel()
       return
     }
 

@@ -25,6 +25,7 @@ module Admin
         @version = @campaign.current_version
         @institutes = Institute.where(id: @version.institute_ids).order(:name, :id)
         @assignments = Assignment.where(id: @version.assignment_ids).includes(:institute).order(:title, :id)
+        @sections = @version.section_ids.any? ? Section.where(id: @version.section_ids).includes(:institute).order(:name, :id) : []
         question_ids = Array(@version.triggers.dig("selected_question", "question_ids"))
         @selected_questions = question_ids.any? ? Question.where(id: question_ids).order(:title, :id) : []
         @model_version = @version.model_version
@@ -59,6 +60,8 @@ module Admin
         @campaign = ::Rewards::Campaign.new
         @version = ::Rewards::CampaignVersion.new(source.attributes.slice(*::Rewards::CampaignVersion::CONFIG_ATTRIBUTES))
         @version.assign_attributes(name: "Copy of #{source.name}".truncate(120), status: "draft", budget_rupees: nil, daily_budgets: {})
+        split_by = Array(source.budget_allocations&.dig("split_by")).map(&:to_s) & ::Rewards::ScopedBudgetDistribution::VALID_MODES
+        @version.budget_allocations = split_by.any? ? { "split_by" => ::Rewards::ScopedBudgetDistribution::VALID_MODES & split_by } : {}
         @version.assign_attributes(model_version_id: nil, calendar: {}) if source.retired?
         # A copied schedule may need adjustment if its linked records have changed.
         @campaign.save_version!(@version.attributes.slice(*::Rewards::CampaignVersion::CONFIG_ATTRIBUTES), actor: current_user)
@@ -141,6 +144,8 @@ module Admin
         selectable_institute_ids = @budget_plan ? @version.institute_ids : @institutes.reselect(:id).reorder(nil)
         @available_assignment_groups = assignment_groups(available_assignments(selectable_institute_ids))
         @assignment_groups = @available_assignment_groups.select { |group| @version.institute_ids.include?(group.fetch(:id)) }
+        @available_section_groups = section_groups(selectable_institute_ids)
+        @section_groups = @available_section_groups.select { |group| @version.institute_ids.include?(group.fetch(:id)) }
         @questions = available_questions(assignments.where(id: @version.assignment_ids))
         selected_models = (@version.calendar.values + [ @version.model_version_id ]).compact
         versions = ::Rewards::ModelVersion.available_for_allocation.where(status: "active").joins(:model).merge(::Rewards::Model.active.budgeted)
@@ -155,7 +160,7 @@ module Admin
         if @budget_plan
           summary = @budget_plan.summary
           @participant_count = summary.fetch("population")
-          @budget_preview = { summary: summary, messages: [] }
+          @budget_preview = { summary: summary, messages: [], locked: true }
           return
         end
 
@@ -165,18 +170,21 @@ module Admin
 
         distribution = if @version.daily_schedule?
           ::Rewards::DailyBudgetDistribution.new(@version, roster: ::Rewards::AssignmentRoster.new(@version))
+        elsif @version.valid_budget_rupees? && @version.institute_ids.any?
+          ::Rewards::ScopedBudgetDistribution.new(@version, roster: ::Rewards::AssignmentRoster.new(@version))
         else
           budget = @version.budget_rupees if @version.valid_budget_rupees?
           ::Rewards::BudgetDistribution.new(@version.model_version, budget_rupees: budget, population: @participant_count)
         end
-        @budget_preview = { summary: distribution.summary, messages: distribution.errors.values }
+        @budget_preview = { summary: distribution.summary, messages: distribution.errors.values, locked: false }
       end
 
       def campaign_attributes
         trigger_fields = ::Rewards::CampaignVersion::TRIGGERS.keys.index_with { [ :enabled, :limit, :time, question_ids: [] ] }
         form = params.require(:reward_campaign).permit(:name, :status, :description, :rules, :starts_on, :ends_on, :reveal_by,
           :model_version_id, :daily_cap, :budget_rupees, :daily_schedule,
-          institute_ids: [], assignment_ids: [], calendar: {}, daily_budgets: {}, budget_overrides: {},
+          institute_ids: [], assignment_ids: [], section_ids: [], calendar: {}, daily_budgets: {}, budget_overrides: {},
+          budget_allocations: { split_by: [], institutes: {}, assignments: {}, sections: {} },
           triggers: trigger_fields)
         requested_status = params[:confirm_overlap].present? ? "active" : params[:campaign_status]
         form[:status] = requested_status if %w[draft active inactive].include?(requested_status)
@@ -188,9 +196,18 @@ module Admin
         calendar = (form.delete(:calendar)&.to_h || {}).reject { |_, value| value.blank? }.transform_values(&:to_i)
         overrides = amounts(form.delete(:budget_overrides))
         budgets = amounts(form.delete(:daily_budgets))
-        form.merge(budget_overrides: overrides, daily_budgets: budgets,
+        raw_allocations = form.delete(:budget_allocations)&.to_h || {}
+        split_by = ::Rewards::ScopedBudgetDistribution::VALID_MODES & Array(raw_allocations["split_by"]).map(&:to_s)
+        is_daily = ActiveModel::Type::Boolean.new.cast(form[:daily_schedule])
+        allocations = {
+          "split_by" => split_by,
+          "institutes" => is_daily ? {} : amounts(raw_allocations["institutes"]),
+          "assignments" => is_daily ? {} : amounts(raw_allocations["assignments"]),
+          "sections" => is_daily ? {} : amounts(raw_allocations["sections"])
+        }.reject { |_, value| value.empty? }
+        form.merge(budget_overrides: overrides, daily_budgets: budgets, budget_allocations: allocations,
           name: form[:name].to_s.strip, description: form[:description].to_s, rules: form[:rules].to_s,
-          institute_ids: ids(form[:institute_ids]), assignment_ids: ids(form[:assignment_ids]), triggers: triggers, calendar: calendar)
+          institute_ids: ids(form[:institute_ids]), assignment_ids: ids(form[:assignment_ids]), section_ids: ids(form[:section_ids]), triggers: triggers, calendar: calendar)
       end
 
       def amounts(fields)
@@ -213,6 +230,19 @@ module Admin
           label = code.present? ? "#{name} (#{code})" : name
           options = by_institute.fetch(id).map do |_, assignment_id, title, start_date, end_date, active|
             [ assignment_id, title, start_date.to_date.iso8601, end_date.to_date.iso8601, active ]
+          end
+          { id: id, label: label, options: options }
+        end
+      end
+
+      def section_groups(institutes)
+        by_institute = Section.active.where(institute_id: institutes).order(:name, :id)
+          .pluck(:institute_id, :id, :name, :code).group_by(&:first)
+        Institute.where(id: by_institute.keys).order(:name, :code, :id).pluck(:id, :name, :code).map do |id, name, code|
+          label = code.present? ? "#{name} (#{code})" : name
+          options = by_institute.fetch(id).map do |_, section_id, section_name, section_code|
+            title = section_code.present? ? "#{section_name} (#{section_code})" : section_name
+            [ section_id, title ]
           end
           { id: id, label: label, options: options }
         end

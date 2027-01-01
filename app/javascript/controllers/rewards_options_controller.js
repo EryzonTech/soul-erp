@@ -5,14 +5,16 @@ const selectAllSelector = "[data-reward-options-select-all]"
 const groupSelector = "[data-reward-options-group]"
 
 export default class extends Controller {
-  static targets = ["institutes", "assignments", "questions", "questionSearch", "questionType", "questionAssignment",
+  static targets = ["institutes", "assignments", "sections", "questions", "questionSearch", "questionType", "questionAssignment",
     "questionInstitute", "questionCategory", "questionRequired", "questionReset", "questionCount",
     "error", "trigger", "triggerChoice", "overlapWarning", "campaignStart", "campaignEnd", "summary", "assignmentStatus"]
-  static values = { url: String, today: String, assignmentGroups: Array }
+  static values = { url: String, today: String, assignmentGroups: Array, sectionGroups: Array }
 
   connect() {
     this.syncTriggerChoices()
-    for (const picker of [this.institutesTarget, this.assignmentsTarget, this.questionsTarget]) this.syncBulkSelections(picker)
+    const pickers = [this.institutesTarget, this.assignmentsTarget, this.questionsTarget]
+    if (this.hasSectionsTarget) pickers.push(this.sectionsTarget)
+    for (const picker of pickers) this.syncBulkSelections(picker)
     this.updateSummary()
     if (this.hasOverlapWarningTarget) this.overlapWarningTarget.focus()
   }
@@ -68,6 +70,11 @@ export default class extends Controller {
       const groups = this.assignmentGroupsValue.filter(group => instituteIds.has(String(group.id)))
       this.updateOptions(this.assignmentsTarget, groups, instituteIds.size ?
         "There are no assignments for these institutes." : "Choose an institute to see its assignments.")
+      if (this.hasSectionsTarget) {
+        const sectionGroups = this.sectionGroupsValue.filter(group => instituteIds.has(String(group.id)))
+        this.updateOptions(this.sectionsTarget, sectionGroups, instituteIds.size ?
+          "There are no active sections for these institutes." : "Choose an institute to filter sections.")
+      }
       if (this.selectedIds(this.assignmentsTarget).length !== previousAssignmentCount) this.refreshQuestions()
     } else if (picker === this.assignmentsTarget) {
       this.refreshQuestions()
@@ -269,30 +276,18 @@ export default class extends Controller {
   updateSummary() {
     const institutes = this.selectedNames(this.institutesTarget)
     const triggers = this.triggerTargets.filter(trigger => !trigger.disabled)
-    this.summaryTarget.hidden = !institutes.length || !triggers.length
+    this.summaryTarget.hidden = !institutes.length && !triggers.length
     if (this.summaryTarget.hidden) return
 
-    const list = new Intl.ListFormat("en", { type: "disjunction" })
-    const assignments = this.selectedNames(this.assignmentsTarget)
-    const singleAssignment = assignments.length === 1 ? assignments[0] : null
-    const time = this.element.querySelector("#reward-login-time").value
-    const [hour, minute] = time.split(":")
-    const loginTime = time && `${Number(hour) % 12 || 12}:${minute} ${Number(hour) >= 12 ? "PM" : "AM"}`
-    const activities = {
-      first_login: "sign in for the first time that day",
-      timed_login: `sign in for the first time ${loginTime ? `at or after ${loginTime} IST` : "after the chosen time"}`,
-      assignment_start: `start ${singleAssignment || "a linked assignment"}`,
-      assignment_submit: `submit ${singleAssignment || "a linked assignment"}`,
-      selected_question: `answer a selected question in ${singleAssignment || "a linked assignment"}`,
-      attendance: "are marked present or late"
-    }
-    const instituteNames = institutes.length <= 2 ? new Intl.ListFormat("en").format(institutes) : `${institutes.length} selected institutes`
-    const assignmentScoped = assignments.length > 0 && triggers.some(trigger => ["first_login", "timed_login", "attendance"].includes(trigger.dataset.key))
-    const audience = `${instituteNames}${assignmentScoped ? " with a linked assignment" : ""}`
-    const limits = { day: "per day", assignment: "per assignment", campaign: "during this campaign" }
-    const limit = limits[triggers[0].querySelector("select").value]
-    const reward = triggers.length === 1 ? `one card ${limit}` : "cards"
-    const summary = `Participants at ${audience} can earn ${reward} when they ${list.format(triggers.map(trigger => activities[trigger.dataset.key]))}.`
+    const assignments = this.selectedIds(this.assignmentsTarget).length
+    const sections = this.hasSectionsTarget ? this.selectedIds(this.sectionsTarget).length : 0
+    const parts = []
+    if (institutes.length) parts.push(`${institutes.length} ${institutes.length === 1 ? "institute" : "institutes"}`)
+    if (assignments) parts.push(`${assignments} ${assignments === 1 ? "assignment" : "assignments"}`)
+    if (sections) parts.push(`${sections} ${sections === 1 ? "section" : "sections"}`)
+    else if (institutes.length && this.hasSectionsTarget) parts.push("all sections")
+    if (triggers.length) parts.push(`${triggers.length} ${triggers.length === 1 ? "trigger" : "triggers"}`)
+    const summary = parts.join(" · ")
     if (this.summaryTarget.textContent !== summary) this.summaryTarget.textContent = summary
   }
 
@@ -364,7 +359,7 @@ export default class extends Controller {
           if (categoryId) input.dataset.categoryId = categoryId
           if (categoryName) input.dataset.categoryName = categoryName
           if (required) input.dataset.required = required
-        } else if (groupTemplate) {
+        } else if (picker === this.assignmentsTarget && groupTemplate) {
           const [startsOn, endsOn, active] = metadata
           input.dataset.startsOn = startsOn
           input.dataset.endsOn = endsOn
@@ -381,7 +376,8 @@ export default class extends Controller {
       group.setAttribute("aria-label", label)
       group.querySelector("[data-reward-options-group-label]").textContent = label
       const selectAll = group.querySelector(selectAllSelector)
-      selectAll.setAttribute("aria-label", `Select all assignments for ${label}`)
+      const noun = picker === this.sectionsTarget ? "sections" : "assignments"
+      selectAll.setAttribute("aria-label", `Select all ${noun} for ${label}`)
       if (group.dataset.rewardOptionsGroup === focusedGroup) restoreFocus = selectAll
       group.querySelector("[data-reward-options-group-items]").append(...optionItems)
       return group

@@ -68,7 +68,13 @@ module Rewards
           next false if field == "budget_rupees" && original.daily_schedule? # Derived from the locked daily amounts.
 
           previous, current = [ original[field], version[field] ]
-          previous.is_a?(Array) ? previous.sort != current.sort : previous != current
+          if field == "budget_allocations"
+            normalize_allocations(previous) != normalize_allocations(current)
+          elsif previous.is_a?(Array)
+            previous.sort != current.sort
+          else
+            previous != current
+          end
         end
         return unless changed
 
@@ -81,20 +87,35 @@ module Rewards
       raise ActiveRecord::RecordInvalid, version
     end
 
+    def normalize_allocations(allocations)
+      return {} unless allocations.is_a?(Hash)
+
+      allocations.each_with_object({}) do |(key, value), out|
+        next if value.blank?
+
+        out[key.to_s] = if key.to_s == "split_by" && value.is_a?(Array)
+          value.map(&:to_s).uniq.sort
+        elsif value.is_a?(Hash)
+          value.reject { |_, v| v.blank? }.transform_keys(&:to_s)
+        else
+          value
+        end
+      end
+    end
+
     def reserve_budget!(version)
       roster = AssignmentRoster.new(version)
-      if version.daily_schedule?
-        distribution = DailyBudgetDistribution.new(version, roster: roster, reserve: true)
+      distribution = if version.daily_schedule?
+        DailyBudgetDistribution.new(version, roster: roster, reserve: true)
       else
-        members = roster.members
-        distribution = BudgetDistribution.new(version.model_version, budget_rupees: version.budget_rupees, population: members.size)
+        ScopedBudgetDistribution.new(version, roster: roster, reserve: true)
       end
       unless distribution.valid?
         distribution.errors.each { |attribute, message| version.errors.add(attribute, message) }
         raise ActiveRecord::RecordInvalid, version
       end
 
-      plan = BudgetPlan.reserve!(version, distribution, members)
+      plan = BudgetPlan.reserve!(version, distribution)
       association(:budget_plan).target = plan
     end
   end
