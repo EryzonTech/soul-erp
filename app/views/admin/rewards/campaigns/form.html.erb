@@ -1,11 +1,24 @@
 <%= render layout: "rewards/page", locals: { title: @campaign.persisted? ? "Edit campaign" : "New campaign", admin_navigation: true } do %>
   <%= render "rewards/errors", messages: @form_errors %>
+  <% locked = @budget_locked %>
+  <% if locked %>
+    <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3" role="note">
+      <span><i class="bi bi-lock-fill me-1" aria-hidden="true"></i>Dates, audience, models, and budgets are locked because <strong><%= pluralize(@issued_cards_count, "scratch card") %></strong> have already been issued. You can still edit the name, triggers, rules, reveal deadline, and daily cap — or duplicate this campaign to start a fresh budget.</span>
+      <%= button_to duplicate_admin_rewards_campaign_path(@campaign), class: "btn btn-sm btn-primary rounded-3" do %>
+        <i class="bi bi-copy me-1" aria-hidden="true"></i>Duplicate campaign
+      <% end %>
+    </div>
+  <% elsif @has_unissued_plan %>
+    <div class="alert alert-info d-flex align-items-center gap-2 mb-3" role="note">
+      <i class="bi bi-info-circle-fill" aria-hidden="true"></i>
+      <span>No scratch cards have been issued yet, so <strong>every setting is editable</strong>. Saving will automatically update the reserved budget.</span>
+    </div>
+  <% end %>
   <% model_options = @model_versions.map { |version| ["#{version.name} · version #{version.id}", version.id,
     { data: { model_budget: version.budget_rupees } }] } %>
   <% ag_model_ids = @model_versions.select { |v| v.model.template_code.in?(%w[A B C D E F G]) }
     .sort_by { |v| v.model.template_code }.map(&:id) %>
   <% budgeted = @version.model_version.present? %>
-  <% locked = @budget_plan.present? %>
   <%= form_with model: @version, scope: :reward_campaign,
       url: @campaign.persisted? ? admin_rewards_campaign_path(@campaign) : admin_rewards_campaigns_path,
       method: @campaign.persisted? ? :patch : :post, class: "reward-flow",
@@ -28,7 +41,17 @@
         <% end %>
       <% end %>
       <% (@version.budget_allocations || {}).each do |group, entries| %>
-        <% if entries.is_a?(Array) %>
+        <% if group == "daily" && entries.is_a?(Hash) %>
+          <% entries.each do |day, groups| %>
+            <% next unless groups.is_a?(Hash) %>
+            <% groups.each do |sub_group, values| %>
+              <% next unless values.is_a?(Hash) %>
+              <% values.each do |id, value| %>
+                <%= hidden_field_tag "reward_campaign[budget_allocations][daily][#{day}][#{sub_group}][#{id}]", value, id: nil %>
+              <% end %>
+            <% end %>
+          <% end %>
+        <% elsif entries.is_a?(Array) %>
           <% entries.each do |val| %><%= hidden_field_tag "reward_campaign[budget_allocations][#{group}][]", val, id: nil %><% end %>
         <% elsif entries.is_a?(Hash) %>
           <% entries.each do |id, value| %>
@@ -171,7 +194,7 @@
           <span class="reward-admin-icon" aria-hidden="true"><i class="bi bi-wallet2"></i></span>
         </header>
         <div class="reward-panel-body">
-          <% if locked %><p class="small text-muted">The model, schedule, budget, earning dates, and roster were fixed at first activation.</p><% end %>
+          <% if locked %><p class="small text-muted">Locked because cards have already been issued from this budget plan.</p><% end %>
 
           <div class="reward-mode-switch-wrap" data-rewards-budget-target="scheduleOption">
             <%= f.check_box :daily_schedule, include_hidden: false, disabled: locked, class: "visually-hidden",
@@ -232,6 +255,11 @@
                 <% end %>
               </div>
             </div>
+            <fieldset class="border-0 p-0 m-0" style="min-width: 0;" data-rewards-budget-target="splitEditor" <%= "hidden" if locked || !@version.daily_schedule? %> <%= "disabled" if locked || !@version.daily_schedule? %>>
+              <% if !locked && @version.daily_schedule? %>
+                <%= render "admin/rewards/campaigns/daily_split_editor", summary: @budget_preview[:summary] %>
+              <% end %>
+            </fieldset>
             <h3 class="h6 mt-3"><%= locked ? "Reserved distribution" : "Distribution preview" %></h3>
             <div data-rewards-budget-target="preview" aria-live="polite">
               <%= render "admin/rewards/budget_preview", **@budget_preview %>

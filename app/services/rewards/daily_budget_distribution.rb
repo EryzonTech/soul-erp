@@ -56,26 +56,41 @@ module Rewards
 
       days = []
       population = 0
+      split_by = Array(@version.budget_allocations&.dig("split_by")).map(&:to_s)
+      daily_map = @version.budget_allocations&.dig("daily")
+      daily_map = {} unless daily_map.is_a?(Hash)
       (first..last).each do |date|
         day = @version.earning_day(date)
         model = models.fetch(@version.selected_model_id(date))
         budget = split.amount_for(day) || @version.daily_budgets.fetch(@version.schedule_key(date))
-        split_overrides = { "split_by" => Array(@version.budget_allocations&.dig("split_by")) }
+        day_allocations = daily_map[day.to_s]
+        day_allocations = {} unless day_allocations.is_a?(Hash)
+        day_overrides = day_allocations.merge("split_by" => split_by)
         scoped = ScopedBudgetDistribution.new(@version, roster: @roster, model_version: model,
-          total_budget: budget, earning_day: day, date: date, reserve: @reserve, overrides: split_overrides)
+          total_budget: budget, earning_day: day, date: date, reserve: @reserve, overrides: day_overrides)
         unless scoped.valid?
-          scoped.errors.each { |key, message| @errors[key] = "#{date} (#{model.name}): #{message}" }
-          return
+          scoped.errors.each do |key, message|
+            error_key = @errors.key?(key) ? :"#{key}_day_#{day}" : key
+            @errors[error_key] = "#{date} (#{model.name}): #{message}"
+          end
         end
 
-        @days << scoped if @reserve
-        population = scoped.summary.fetch("population")
-        days << scoped.summary.slice("population", "cash_winners", "coin_recipients", "better_luck",
+        @days << scoped if @reserve && scoped.valid?
+        summary_data = scoped.summary || {
+          "population" => 0, "cash_winners" => 0, "coin_recipients" => 0,
+          "better_luck" => 0, "allocated_rupees" => 0
+        }
+        population = summary_data.fetch("population") if scoped.valid?
+        active_groups = split_by.map { |mode| "#{mode}s" }
+        has_custom = active_groups.any? { |group| day_allocations[group].present? }
+        days << summary_data.slice("population", "cash_winners", "coin_recipients", "better_luck",
           "allocated_rupees", "institutes", "flat_assignments", "flat_sections")
-          .merge("date" => date.iso8601, "model" => model.name, "model_version_id" => model.id)
+          .merge("date" => date.iso8601, "earning_day" => day, "budget_rupees" => budget,
+            "model" => model.name, "model_version_id" => model.id, "has_custom_split" => has_custom,
+            "has_error" => !scoped.valid?, "error_messages" => scoped.errors.values)
       end
-      allocated = days.sum { |row| row.fetch("allocated_rupees") }
-      raise "Daily budget allocation mismatch" unless allocated == total
+      allocated = valid? ? days.sum { |row| row.fetch("allocated_rupees") } : total
+      raise "Daily budget allocation mismatch" if valid? && allocated != total
 
       @summary = {
         "population" => population,

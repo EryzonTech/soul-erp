@@ -60,17 +60,22 @@ module Rewards
 
     attr_reader :budget_split
 
+    def locked_budget_plan
+      campaign&.budget_locked? ? campaign.budget_plan : nil
+    end
+
     def apply_model_budget
-      # Activated campaigns retain their original reservations, including older multi-model plans.
+      # Activated campaigns with issued cards retain their original reservations.
+      reserved_version = locked_budget_plan&.campaign_version
       if daily_schedule?
         self.model_version_id = nil
-        @budget_split = ModelBudgetSplit.new(self, reserved: campaign&.budget_plan&.campaign_version)
+        @budget_split = ModelBudgetSplit.new(self, reserved: reserved_version)
         self.daily_budgets = daily_budgets.merge(@budget_split.amounts) if @budget_split.amounts.any?
         self.budget_rupees = @budget_split.total || scheduled_total
         return
       end
 
-      @budget_split = ModelBudgetSplit.new(self, reserved: campaign&.budget_plan&.campaign_version)
+      @budget_split = ModelBudgetSplit.new(self, reserved: reserved_version)
       if budget_split.automatic?
         if budget_rupees_before_type_cast.present? && (!valid_budget_rupees? || budget_rupees != model_version.budget_rupees)
           errors.add(:budget_rupees, "must match the selected model budget")
@@ -225,38 +230,38 @@ module Rewards
       return if status == "inactive"
 
       if Institute.active.where(id: institute_ids).count != institute_ids.size
-        errors.add(:institute_ids, "must refer to active institutes")
+        errors.add(:institute_ids, "must all be active")
       end
       assignments = live_assignments.pluck(:id, :end_date)
       errors.add(:assignment_ids, "must belong to the selected institutes") if assignments.size != assignment_ids.size
       if section_ids.any? && Section.where(id: section_ids, institute_id: institute_ids).count != section_ids.size
         errors.add(:section_ids, "must belong to the selected institutes")
       end
-      errors.add(:ends_on, "must be on or after the start date") if starts_on && ends_on && ends_on < starts_on
-      errors.add(:reveal_by, "must be on or after the issuance end date") if reveal_by && ends_on && reveal_by < ends_on
+      errors.add(:ends_on, "must be on or after the first day to earn") if starts_on && ends_on && ends_on < starts_on
+      errors.add(:reveal_by, "must be on or after the last day to earn") if reveal_by && ends_on && reveal_by < ends_on
       earliest_deadline = assignments.map { |_, deadline| deadline.to_date }.min
       if earliest_deadline && ends_on && ends_on > earliest_deadline
-        errors.add(:ends_on, "must be on or before the earliest linked assignment deadline")
+        errors.add(:ends_on, "must be on or before the earliest linked assignment end date (#{earliest_deadline.strftime('%d %b %Y')})")
       end
     end
 
     def validate_triggers
       return if status == "inactive"
 
-      errors.add(:triggers, "must include at least one trigger") if status == "active" && triggers.empty?
+      errors.add(:triggers, "must include at least one activity") if status == "active" && triggers.empty?
       triggers.each do |kind, config|
         unless TRIGGERS.key?(kind) && LIMITS.key?(config["limit"])
-          errors.add(:triggers, "contains an invalid trigger or limit")
+          errors.add(:triggers, "include an invalid activity or frequency")
           next
         end
         assignment_trigger = ASSIGNMENT_TRIGGERS.include?(kind)
         if assignment_trigger && assignment_ids.empty?
-          errors.add(:triggers, "#{TRIGGERS.fetch(kind)} requires a linked assignment")
+          errors.add(:triggers, "— link at least one assignment to use \"#{TRIGGERS.fetch(kind)}\"")
         elsif !assignment_trigger && config["limit"] == "assignment"
-          errors.add(:triggers, "#{TRIGGERS.fetch(kind)} requires a daily or campaign limit")
+          errors.add(:triggers, "— \"#{TRIGGERS.fetch(kind)}\" can only run once per day or once per campaign")
         end
         if kind == "timed_login" && !config["time"].to_s.match?(/\A(?:[01]\d|2[0-3]):[0-5]\d\z/)
-          errors.add(:triggers, "login requires a valid local time")
+          errors.add(:triggers, "— enter a valid login time (IST)")
         end
         validate_selected_questions(config.fetch("question_ids", [])) if kind == "selected_question"
       end
@@ -265,7 +270,7 @@ module Rewards
     def validate_selected_questions(question_ids)
       questions = AssignmentQuestion.where(assignment_id: assignment_ids).where(question_id: question_ids)
       if question_ids.empty? || questions.distinct.count(:question_id) != question_ids.size
-        errors.add(:triggers, "selected questions must belong to linked assignments")
+        errors.add(:triggers, "— selected questions must belong to the linked assignments")
       end
     end
 
@@ -277,58 +282,61 @@ module Rewards
           duration = (ends_on - starts_on).to_i + 1
           active_slots = (1..duration).map(&:to_s)
           if active_slots.any? { |slot| calendar[slot].blank? }
-            errors.add(:calendar, "must select a reward model for every scheduled day")
+            errors.add(:calendar, "must have a reward model selected for every day")
           end
         end
       elsif status == "active" && model_version_id.nil?
         errors.add(:model_version, "is required")
       end
       if calendar.keys.any? { |day| !day.match?(/\A[1-9]\d*\z/) }
-        errors.add(:calendar, "supports only positive day numbers")
+        errors.add(:calendar, "has an invalid day number")
       end
-      errors.add(:calendar, "requires a daily schedule") if calendar.any? && !daily_schedule?
+      errors.add(:calendar, "can only be used in Daily schedule mode") if calendar.any? && !daily_schedule?
       ids = (calendar.values + [ model_version_id ]).compact.uniq
       return if ids.empty?
 
       published = ModelVersion.where(id: ids, status: "active").joins(:model).merge(Model.active.budgeted)
       if published.count != ids.size
-        errors.add(:model_version, "and calendar overrides must refer to published versions of active models")
-      elsif !campaign&.budget_plan && published.available_for_allocation.count != ids.size
-        errors.add(:model_version, "has an updated budget. Select the latest version for the campaign and scheduled days.")
+        errors.add(:model_version, "must be an active published reward model")
+      elsif !locked_budget_plan && published.available_for_allocation.count != ids.size
+        errors.add(:model_version, "has an updated budget. Please pick the latest version.")
       end
     end
 
     def validate_budget_configuration
       budget_split.errors.each { |message| errors.add(:daily_budgets, message) }
       if budget_overrides.present? && !daily_schedule?
-        errors.add(:daily_budgets, "require a daily schedule")
+        errors.add(:daily_budgets, "can only be used in Daily schedule mode")
       end
       if daily_schedule?
         if daily_budgets.any? { |key, value| !key.match?(/\A[1-9]\d*\z/) || !value.is_a?(Integer) || !value.between?(1, MAX_BUDGET_RUPEES) }
-          errors.add(:daily_budgets, "must be positive whole rupees for each scheduled day")
+          errors.add(:daily_budgets, "must be whole rupee amounts greater than ₹0 for every day")
         end
         if status == "active" && budget_rupees.nil?
-          errors.add(:daily_budgets, "must cover every earning day")
+          errors.add(:daily_budgets, "must be set for every earning day")
         end
       elsif daily_budgets.present?
-        errors.add(:daily_budgets, "require a daily schedule")
+        errors.add(:daily_budgets, "can only be used in Daily schedule mode")
       end
       raw_budget = budget_rupees_before_type_cast
       if raw_budget.present? && !valid_budget_rupees?
-        errors.add(:budget_rupees, "must be a positive whole-rupee amount")
+        errors.add(:budget_rupees, "must be a whole rupee amount greater than ₹0")
       end
       validate_budget_allocations
       return unless status == "active" && budgeted?
 
       errors.add(:budget_rupees, "is required") if raw_budget.blank? && !daily_schedule?
-      errors.add(:assignment_ids, "must include an assignment") if assignment_ids.empty?
+      errors.add(:assignment_ids, "must include at least one assignment") if assignment_ids.empty?
       if assignment_ids.any? && ends_on && AssignmentRoster.new(self).assignments.count != assignment_ids.size
-        errors.add(:assignment_ids, "must be active and available during the earning window")
+        errors.add(:assignment_ids, "must all be active and open during the campaign dates")
       end
       if institute_ids.size > 1 && assignment_ids.any?
         covered_institutes = live_assignments.distinct.pluck(:institute_id)
-        if (institute_ids - covered_institutes).any?
-          errors.add(:assignment_ids, "must include at least one linked assignment for each selected institute")
+        missing_ids = institute_ids - covered_institutes
+        if missing_ids.any?
+          missing_names = Institute.where(id: missing_ids).order(:name).pluck(:name)
+          suffix = missing_names.any? ? " (missing for: #{missing_names.join(', ')})" : ""
+          errors.add(:assignment_ids, "must include at least one assignment for each selected institute#{suffix}")
         end
       end
     end
@@ -336,41 +344,71 @@ module Rewards
     def validate_budget_allocations
       return if budget_allocations.blank?
       unless budget_allocations.is_a?(Hash)
-        errors.add(:budget_allocations, "must be a valid mapping")
+        errors.add(:budget_allocations, "settings are invalid. Please refresh and try again.")
         return
-      end
-
-      { "institutes" => institute_ids, "assignments" => assignment_ids }.each do |group, allowed_ids|
-        entries = budget_allocations[group]
-        next if entries.blank?
-
-        unless entries.is_a?(Hash)
-          errors.add(:budget_allocations, "#{group} allocations must be a valid mapping")
-          next
-        end
-        allowed = allowed_ids.to_set(&:to_s)
-        entries.each do |key, value|
-          unless allowed.include?(key.to_s)
-            errors.add(:budget_allocations, "contains an unselected #{group.singularize}")
-            next
-          end
-          unless value.is_a?(Integer) && value.between?(1, MAX_BUDGET_RUPEES)
-            errors.add(:budget_allocations, "#{group.singularize} budgets must be positive whole rupees")
-          end
-        end
       end
 
       split_by = budget_allocations["split_by"]
       if split_by.present?
         unless split_by.is_a?(Array) && (split_by.map(&:to_s) - ScopedBudgetDistribution::VALID_MODES).empty?
-          errors.add(:budget_allocations, "split modes must be institute, assignment, or section")
+          errors.add(:budget_allocations, "can only split by institute, assignment, or section")
         end
       end
 
-      sections = budget_allocations["sections"]
+      validate_allocation_scope(budget_allocations, split_by)
+
+      daily = budget_allocations["daily"]
+      return if daily.blank?
+
+      unless daily_schedule?
+        errors.add(:budget_allocations, "— per-day custom splits can only be used in Daily schedule mode")
+        return
+      end
+      unless daily.is_a?(Hash)
+        errors.add(:budget_allocations, "— per-day split settings are invalid")
+        return
+      end
+
+      max_day = (starts_on && ends_on && ends_on >= starts_on) ? (ends_on - starts_on).to_i + 1 : nil
+      daily.each do |day_key, day_alloc|
+        key = day_key.to_s
+        unless key.match?(/\A[1-9]\d*\z/) && (max_day.nil? || key.to_i <= max_day)
+          errors.add(:budget_allocations, "has a custom amount for Day #{key}, which is outside the selected dates")
+          next
+        end
+        unless day_alloc.is_a?(Hash)
+          errors.add(:budget_allocations, "Day #{key} settings are invalid")
+          next
+        end
+        validate_allocation_scope(day_alloc, split_by, prefix: "Day #{key}: ")
+      end
+    end
+
+    def validate_allocation_scope(allocations, split_by, prefix: "")
+      { "institutes" => institute_ids, "assignments" => assignment_ids }.each do |group, allowed_ids|
+        entries = allocations[group]
+        next if entries.blank?
+
+        unless entries.is_a?(Hash)
+          errors.add(:budget_allocations, "#{prefix}#{group} amounts are invalid")
+          next
+        end
+        allowed = allowed_ids.to_set(&:to_s)
+        entries.each do |key, value|
+          unless allowed.include?(key.to_s)
+            errors.add(:budget_allocations, "#{prefix}includes an unselected #{group.singularize}")
+            next
+          end
+          unless value.is_a?(Integer) && value.between?(1, MAX_BUDGET_RUPEES)
+            errors.add(:budget_allocations, "#{prefix}#{group.singularize} amounts must be whole rupees greater than ₹0")
+          end
+        end
+      end
+
+      sections = allocations["sections"]
       return if sections.blank?
       unless sections.is_a?(Hash)
-        errors.add(:budget_allocations, "sections allocations must be a valid mapping")
+        errors.add(:budget_allocations, "#{prefix}section amounts are invalid")
         return
       end
 
@@ -387,11 +425,11 @@ module Rewards
       end
       sections.each do |key, value|
         unless allowed_keys.include?(key.to_s)
-          errors.add(:budget_allocations, "contains an unselected section")
+          errors.add(:budget_allocations, "#{prefix}includes an unselected section")
           next
         end
         unless value.is_a?(Integer) && value.between?(1, MAX_BUDGET_RUPEES)
-          errors.add(:budget_allocations, "section budgets must be positive whole rupees")
+          errors.add(:budget_allocations, "#{prefix}section amounts must be whole rupees greater than ₹0")
         end
       end
     end

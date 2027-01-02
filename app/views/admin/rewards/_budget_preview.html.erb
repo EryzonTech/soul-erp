@@ -71,8 +71,12 @@
           </tr>
         </thead>
         <tbody>
-          <% days.each do |row| %>
+          <% days.each_with_index do |row, row_idx| %>
             <% color_idx = model_colors.fetch(row.fetch("model_version_id"), 0) %>
+            <% target_budget = row["budget_rupees"] || row.fetch("allocated_rupees") %>
+            <% has_split = row["institutes"].present? || row["flat_assignments"].present? || row["flat_sections"].present? %>
+            <% split_count = row["institutes"]&.size || row["flat_assignments"]&.size || row["flat_sections"]&.size || 0 %>
+            <% custom_split = row["has_custom_split"] %>
             <tr>
               <th scope="row"><%= Date.iso8601(row.fetch("date")).strftime("%a, %d %b") %></th>
               <td>
@@ -82,64 +86,59 @@
                 </span>
               </td>
               <td>
-                <span class="reward-stat-pill reward-stat-pill--budget"><%= reward_rupees(row.fetch("allocated_rupees")) %></span>
-                <% if row["institutes"].present? %>
+                <span class="reward-stat-pill reward-stat-pill--budget"><%= reward_rupees(target_budget) %></span>
+                <% if has_split %>
                   <details class="reward-day-split-details mt-1">
-                    <summary class="small text-muted">Split (<%= row["institutes"].size %>)</summary>
+                    <summary class="small text-muted">
+                      <span>Split (<%= split_count %>)</span>
+                      <span class="reward-split-badge <%= custom_split ? "is-fixed" : "is-auto" %> ms-1"><%= custom_split ? "Custom" : "Auto" %></span>
+                    </summary>
                     <ul class="list-unstyled small mb-0 mt-1 reward-day-split-list">
-                      <% row["institutes"].each do |inst| %>
-                        <li>
-                          <strong><%= inst.fetch("name") %></strong>: <%= reward_rupees(inst.fetch("budget_rupees")) %>
-                          <% if inst["assignments"].present? %>
-                            <ul class="list-unstyled ps-3 mb-0 text-muted">
-                              <% inst["assignments"].each do |asgn| %>
-                                <li>
-                                  <%= asgn.fetch("title") %>: <%= reward_rupees(asgn.fetch("budget_rupees")) %>
-                                  <% if asgn["sections"].present? %>
-                                    <ul class="list-unstyled ps-3 mb-0">
-                                      <% asgn["sections"].each do |sec| %>
-                                        <li>&#8627; <%= sec.fetch("name") %>: <%= reward_rupees(sec.fetch("budget_rupees")) %></li>
-                                      <% end %>
-                                    </ul>
-                                  <% end %>
-                                </li>
-                              <% end %>
-                            </ul>
-                          <% elsif inst["sections"].present? %>
-                            <ul class="list-unstyled ps-3 mb-0 text-muted">
-                              <% inst["sections"].each do |sec| %>
-                                <li>&#8627; <%= sec.fetch("name") %>: <%= reward_rupees(sec.fetch("budget_rupees")) %></li>
-                              <% end %>
-                            </ul>
-                          <% end %>
-                        </li>
-                      <% end %>
-                    </ul>
-                  </details>
-                <% elsif row["flat_assignments"].present? %>
-                  <details class="reward-day-split-details mt-1">
-                    <summary class="small text-muted">Split (<%= row["flat_assignments"].size %>)</summary>
-                    <ul class="list-unstyled small mb-0 mt-1 reward-day-split-list">
-                      <% row["flat_assignments"].each do |asgn| %>
-                        <li>
-                          <strong><%= asgn.fetch("title") %></strong> <span class="text-muted">(<%= asgn["institute_name"] %>)</span>: <%= reward_rupees(asgn.fetch("budget_rupees")) %>
-                          <% if asgn["sections"].present? %>
-                            <ul class="list-unstyled ps-3 mb-0 text-muted">
-                              <% asgn["sections"].each do |sec| %>
-                                <li>&#8627; <%= sec.fetch("name") %>: <%= reward_rupees(sec.fetch("budget_rupees")) %></li>
-                              <% end %>
-                            </ul>
-                          <% end %>
-                        </li>
-                      <% end %>
-                    </ul>
-                  </details>
-                <% elsif row["flat_sections"].present? %>
-                  <details class="reward-day-split-details mt-1">
-                    <summary class="small text-muted">Split (<%= row["flat_sections"].size %>)</summary>
-                    <ul class="list-unstyled small mb-0 mt-1 reward-day-split-list">
-                      <% row["flat_sections"].each do |sec| %>
-                        <li><strong><%= sec.fetch("name") %></strong> <span class="text-muted">(<%= sec["institute_name"] %>)</span>: <%= reward_rupees(sec.fetch("budget_rupees")) %></li>
+                      <% if row["institutes"].present? %>
+                        <% row["institutes"].each do |inst| %>
+                          <li>
+                            <strong><%= inst.fetch("name") %></strong>: <%= reward_rupees(inst["budget_rupees"].to_i) %>
+                            <% if inst["assignments"].present? %>
+                              <ul class="list-unstyled ps-3 mb-0 text-muted">
+                                <% inst["assignments"].each do |asgn| %>
+                                  <li>
+                                    <%= asgn.fetch("title") %>: <%= reward_rupees(asgn["budget_rupees"].to_i) %>
+                                    <% if asgn["sections"].present? %>
+                                      <ul class="list-unstyled ps-3 mb-0">
+                                        <% asgn["sections"].each do |sec| %>
+                                          <li>&#8627; <%= sec.fetch("name") %>: <%= reward_rupees(sec["budget_rupees"].to_i) %></li>
+                                        <% end %>
+                                      </ul>
+                                    <% end %>
+                                  </li>
+                                <% end %>
+                              </ul>
+                            <% elsif inst["sections"].present? %>
+                              <ul class="list-unstyled ps-3 mb-0 text-muted">
+                                <% inst["sections"].each do |sec| %>
+                                  <li>&#8627; <%= sec.fetch("name") %>: <%= reward_rupees(sec["budget_rupees"].to_i) %></li>
+                                <% end %>
+                              </ul>
+                            <% end %>
+                          </li>
+                        <% end %>
+                      <% elsif row["flat_assignments"].present? %>
+                        <% row["flat_assignments"].each do |asgn| %>
+                          <li>
+                            <strong><%= asgn.fetch("title") %></strong> <span class="text-muted">(<%= asgn["institute_name"] %>)</span>: <%= reward_rupees(asgn["budget_rupees"].to_i) %>
+                            <% if asgn["sections"].present? %>
+                              <ul class="list-unstyled ps-3 mb-0 text-muted">
+                                <% asgn["sections"].each do |sec| %>
+                                  <li>&#8627; <%= sec.fetch("name") %>: <%= reward_rupees(sec["budget_rupees"].to_i) %></li>
+                                <% end %>
+                              </ul>
+                            <% end %>
+                          </li>
+                        <% end %>
+                      <% elsif row["flat_sections"].present? %>
+                        <% row["flat_sections"].each do |sec| %>
+                          <li><strong><%= sec.fetch("name") %></strong> <span class="text-muted">(<%= sec["institute_name"] %>)</span>: <%= reward_rupees(sec["budget_rupees"].to_i) %></li>
+                        <% end %>
                       <% end %>
                     </ul>
                   </details>

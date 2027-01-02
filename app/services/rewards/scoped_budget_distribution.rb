@@ -636,7 +636,7 @@ module Rewards
     def split_pool(total, ids, overrides, error_key:, scope_label:, unit_label:)
       invalid = overrides.values.any? { |val| !val.is_a?(Integer) || !val.between?(1, CampaignVersion::MAX_BUDGET_RUPEES) }
       if invalid
-        @errors[error_key] = "#{scope_label} must be positive whole-rupee amounts."
+        @errors[error_key] = "#{scope_label} must be whole rupees greater than ₹0."
         return nil
       end
 
@@ -645,15 +645,15 @@ module Rewards
       remaining = total - fixed_total
 
       if remaining.negative?
-        @errors[error_key] = "#{scope_label} (₹#{fixed_total}) exceed the available budget (₹#{total}) by ₹#{-remaining}."
+        @errors[error_key] = "#{scope_label} (₹#{fixed_total}) exceed the available ₹#{total} by ₹#{-remaining}. Reduce a fixed amount."
         return nil
       end
       if open_ids.any? && remaining < open_ids.size
-        @errors[error_key] = "#{scope_label} must leave at least ₹1 for each #{unit_label}."
+        @errors[error_key] = "#{scope_label} must leave at least ₹1 for each Auto #{unit_label}."
         return nil
       end
       if open_ids.empty? && remaining.positive?
-        @errors[error_key] = "#{scope_label} (₹#{fixed_total}) must total ₹#{total} (₹#{remaining} unallocated)."
+        @errors[error_key] = "#{scope_label} (₹#{fixed_total}) leave ₹#{remaining} unallocated out of ₹#{total}. Clear one row to Auto or adjust amounts."
         return nil
       end
 

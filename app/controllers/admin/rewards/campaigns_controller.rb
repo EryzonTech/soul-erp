@@ -86,8 +86,15 @@ module Admin
         response.headers["Cache-Control"] = "no-store"
         @version = ::Rewards::CampaignVersion.new(campaign_attributes)
         prepare_budget_preview
+        split_editor_html = if @version.daily_schedule? && !@budget_locked
+          render_to_string(partial: "admin/rewards/campaigns/daily_split_editor", formats: [ :html ],
+            locals: { summary: @budget_preview[:summary] })
+        else
+          ""
+        end
         render json: { population: @participant_count, amounts: @version.daily_budgets.transform_values(&:to_s),
           total: @version.budget_rupees&.to_s, split: render_to_string(partial: "admin/rewards/campaigns/model_split", formats: [ :html ]),
+          split_editor: split_editor_html,
           html: render_to_string(partial: "admin/rewards/budget_preview", formats: [ :html ], locals: @budget_preview) }
       end
 
@@ -136,12 +143,15 @@ module Admin
       def render_form(status: :ok)
         @saved_status ||= @campaign.status || "draft"
         @budget_plan = @campaign.budget_plan if @campaign.persisted?
-        if @budget_plan
+        @budget_locked = @campaign.persisted? && @campaign.budget_locked?
+        @has_unissued_plan = @budget_plan.present? && !@budget_locked
+        @issued_cards_count = @budget_locked ? ::Rewards::Card.where(campaign_id: @campaign.id).count : 0
+        if @budget_locked
           @version.assign_attributes(@budget_plan.campaign_version.attributes.slice(*::Rewards::CampaignVersion::FROZEN_BUDGET_ATTRIBUTES))
         end
         @institutes = Institute.where(active: true).or(Institute.where(id: @version.institute_ids)).order(:name, :id)
         assignments = available_assignments(@version.institute_ids)
-        selectable_institute_ids = @budget_plan ? @version.institute_ids : @institutes.reselect(:id).reorder(nil)
+        selectable_institute_ids = @budget_locked ? @version.institute_ids : @institutes.reselect(:id).reorder(nil)
         @available_assignment_groups = assignment_groups(available_assignments(selectable_institute_ids))
         @assignment_groups = @available_assignment_groups.select { |group| @version.institute_ids.include?(group.fetch(:id)) }
         @available_section_groups = section_groups(selectable_institute_ids)
@@ -157,7 +167,7 @@ module Admin
 
       def prepare_budget_preview
         @version.apply_model_budget
-        if @budget_plan
+        if @budget_locked
           summary = @budget_plan.summary
           @participant_count = summary.fetch("population")
           @budget_preview = { summary: summary, messages: [], locked: true }
@@ -199,15 +209,32 @@ module Admin
         raw_allocations = form.delete(:budget_allocations)&.to_h || {}
         split_by = ::Rewards::ScopedBudgetDistribution::VALID_MODES & Array(raw_allocations["split_by"]).map(&:to_s)
         is_daily = ActiveModel::Type::Boolean.new.cast(form[:daily_schedule])
+        raw_daily = is_daily ? params.dig(:reward_campaign, :budget_allocations, :daily) : nil
         allocations = {
           "split_by" => split_by,
           "institutes" => is_daily ? {} : amounts(raw_allocations["institutes"]),
           "assignments" => is_daily ? {} : amounts(raw_allocations["assignments"]),
-          "sections" => is_daily ? {} : amounts(raw_allocations["sections"])
+          "sections" => is_daily ? {} : amounts(raw_allocations["sections"]),
+          "daily" => is_daily ? normalize_daily_allocations(raw_daily) : {}
         }.reject { |_, value| value.empty? }
         form.merge(budget_overrides: overrides, daily_budgets: budgets, budget_allocations: allocations,
           name: form[:name].to_s.strip, description: form[:description].to_s, rules: form[:rules].to_s,
           institute_ids: ids(form[:institute_ids]), assignment_ids: ids(form[:assignment_ids]), section_ids: ids(form[:section_ids]), triggers: triggers, calendar: calendar)
+      end
+
+      def normalize_daily_allocations(raw_daily)
+        source = raw_daily.respond_to?(:to_unsafe_h) ? raw_daily.to_unsafe_h : raw_daily
+        return {} unless source.is_a?(Hash)
+
+        source.each_with_object({}) do |(day_key, day_hash), out|
+          next unless day_key.to_s.match?(/\A[1-9]\d*\z/) && day_hash.is_a?(Hash)
+
+          cleaned = %w[institutes assignments sections].each_with_object({}) do |group, grp_out|
+            vals = amounts(day_hash[group])
+            grp_out[group] = vals if vals.any?
+          end
+          out[day_key.to_s] = cleaned if cleaned.any?
+        end
       end
 
       def amounts(fields)

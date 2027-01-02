@@ -83,6 +83,13 @@
             <dd class="mb-0 mt-1">
               <% split_modes = Rewards::ScopedBudgetDistribution::VALID_MODES & Array(@version.budget_allocations&.dig("split_by")).map(&:to_s) %>
               <%= split_modes.any? ? split_modes.map(&:titleize).join(" → ") : "Global pool" %>
+              <% if @version.daily_schedule? && split_modes.any? %>
+                <% active_groups = split_modes.map { |mode| "#{mode}s" } %>
+                <% custom_days = (@version.budget_allocations&.dig("daily") || {}).select { |_, h| h.is_a?(Hash) && active_groups.any? { |g| h[g].present? } }.keys.sort_by(&:to_i) %>
+                <% if custom_days.any? %>
+                  <div class="small text-muted mt-1">Custom split on <%= pluralize(custom_days.size, "day") %> (Day <%= custom_days.join(", ") %>)</div>
+                <% end %>
+              <% end %>
             </dd>
           </div>
         </dl>

@@ -134,5 +134,70 @@ module Rewards
       assert_equal 70_000, rows.find { |r| r[:section_id] == sec1.id }[:amount]
       assert_equal 30_000, rows.find { |r| r[:section_id] == sec2.id }[:amount]
     end
+
+    test "supports unequal direct-rupee overrides per day in daily schedule mode" do
+      admin = users(:master_admin)
+      inst1 = institutes(:one)
+      inst2 = institutes(:two)
+      inst2.update_columns(active: true)
+      today = ZONE.today
+
+      model = cash_model(admin, name: "Daily Custom Model", budget_rupees: 1_500, winning_share: 10_000,
+        outcomes: [ { "category" => "Prize", "winner_share" => 10_000, "budget_share" => 10_000 } ])
+
+      p1 = participants(:one)
+      p2 = participants(:two)
+      a1 = reward_assignment(p1, today, title: "A1")
+      a1.update_columns(end_date: today + 1)
+      b1 = reward_assignment(p2, today, title: "B1")
+      b1.update_columns(end_date: today + 1)
+
+      version = CampaignVersion.new(
+        name: "Daily Custom Split", status: "draft", description: "", rules: "",
+        institute_ids: [ inst1.id, inst2.id ],
+        assignment_ids: [ a1.id, b1.id ],
+        daily_schedule: true,
+        calendar: { "1" => model.id, "2" => model.id },
+        budget_overrides: { "1" => 500, "2" => 1_000 },
+        budget_allocations: {
+          "split_by" => %w[institute],
+          "daily" => {
+            "1" => { "institutes" => { inst1.id.to_s => 350 } },
+            "2" => { "institutes" => { inst1.id.to_s => 700 } }
+          }
+        },
+        starts_on: today, ends_on: today + 1,
+        triggers: { "first_login" => { "limit" => "day" } }
+      )
+      version.apply_model_budget
+
+      dist = DailyBudgetDistribution.new(version, roster: AssignmentRoster.new(version), reserve: true)
+      assert dist.valid?, dist.errors.inspect
+      assert_equal 1_500, dist.summary["allocated_rupees"]
+
+      day1_insts = dist.summary["days"][0]["institutes"].index_by { |r| r["institute_id"] }
+      day2_insts = dist.summary["days"][1]["institutes"].index_by { |r| r["institute_id"] }
+      assert_equal 350, day1_insts[inst1.id]["budget_rupees"]
+      assert_equal 150, day1_insts[inst2.id]["budget_rupees"]
+      assert_equal 700, day2_insts[inst1.id]["budget_rupees"]
+      assert_equal 300, day2_insts[inst2.id]["budget_rupees"]
+
+      rows = []
+      dist.each_batch { |b| rows.concat(b) }
+      assert_equal 35_000, rows.find { |r| r[:earning_day] == 1 && r[:institute_id] == inst1.id }[:amount]
+      assert_equal 15_000, rows.find { |r| r[:earning_day] == 1 && r[:institute_id] == inst2.id }[:amount]
+      assert_equal 70_000, rows.find { |r| r[:earning_day] == 2 && r[:institute_id] == inst1.id }[:amount]
+      assert_equal 30_000, rows.find { |r| r[:earning_day] == 2 && r[:institute_id] == inst2.id }[:amount]
+
+      version.budget_allocations = {
+        "split_by" => %w[institute],
+        "daily" => { "1" => { "institutes" => { inst1.id.to_s => 600 } } }
+      }
+      bad = DailyBudgetDistribution.new(version, roster: AssignmentRoster.new(version))
+      assert_not bad.valid?
+      assert_includes bad.errors[:budget_rupees].to_s, "exceed"
+      assert_equal 2, bad.summary["days"].size
+      assert bad.summary["days"][0]["institutes"].present?
+    end
   end
 end

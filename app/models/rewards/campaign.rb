@@ -14,6 +14,15 @@ module Rewards
       versions.order(created_at: :desc, id: :desc).first
     end
 
+    def has_issued_cards?
+      Card.where(campaign_id: id).exists? ||
+        (budget_plan.present? && budget_plan.entries.where.not(first_card_id: nil).exists?)
+    end
+
+    def budget_locked?
+      budget_plan.present? && has_issued_cards?
+    end
+
     def in_use?
       version_ids = versions.pluck(:id)
       BudgetPlan.where(campaign_id: id).exists? ||
@@ -37,7 +46,7 @@ module Rewards
     end
 
     def save_version!(attributes, actor:, expected_version_id: nil)
-      Setting.with_configuration_lock(requires_new: block_given?) do
+      Setting.with_configuration_lock(requires_new: true) do
         if persisted?
           lock!
           current_id = current_version&.id
@@ -46,41 +55,51 @@ module Rewards
         previous_status = status
         version = CampaignVersion.new(attributes)
         validate_budget_revision!(version)
+        replace_unissued_plan = budget_plan.present? && !budget_locked? &&
+          (version.status != "active" || budget_attributes_changed?(budget_plan.campaign_version, version))
         update!(name: version.name, status: version.status)
         version.campaign = self
         version.save!
         # The admin overlap check can abort this revision while the configuration lock is held.
         yield version if block_given? && version.status == "active"
+        if replace_unissued_plan
+          BudgetEntry.where(budget_plan_id: budget_plan.id).delete_all
+          budget_plan.destroy!
+          association(:budget_plan).reset
+        end
         reserve_budget!(version) if version.status == "active" && version.budgeted? && !budget_plan
         action = previous_status.nil? ? "create" : (status == previous_status ? "edit" : status)
-        Audit.record!(actor: actor, subject: self, action: action, details: { version_id: version.id })
+        details = { version_id: version.id }
+        details[:budget_re_reserved] = true if replace_unissued_plan && budget_plan.present?
+        Audit.record!(actor: actor, subject: self, action: action, details: details)
         version
       end
     end
 
     private
 
-    def validate_budget_revision!(version)
-      if budget_plan
-        fields = CampaignVersion::FROZEN_BUDGET_ATTRIBUTES
-        original = budget_plan.campaign_version
-        changed = fields.any? do |field|
-          next false if field == "budget_rupees" && original.daily_schedule? # Derived from the locked daily amounts.
+    def budget_attributes_changed?(original, version)
+      CampaignVersion::FROZEN_BUDGET_ATTRIBUTES.any? do |field|
+        next false if field == "budget_rupees" && original.daily_schedule?
 
-          previous, current = [ original[field], version[field] ]
-          if field == "budget_allocations"
-            normalize_allocations(previous) != normalize_allocations(current)
-          elsif previous.is_a?(Array)
-            previous.sort != current.sort
-          else
-            previous != current
-          end
+        previous, current = [ original[field], version[field] ]
+        if field == "budget_allocations"
+          normalize_allocations(previous) != normalize_allocations(current)
+        elsif previous.is_a?(Array)
+          previous.sort != current.sort
+        else
+          previous != current
         end
-        return unless changed
+      end
+    end
 
-        version.errors.add(:base, "The roster, earning dates, budget, schedule, and reward model are locked after activation. Duplicate this campaign to create a new allocation.")
-      elsif persisted? && version.budgeted? && versions.exists?(status: "active")
-        version.errors.add(:model_version, "cannot switch an existing active campaign to a cash budget. Duplicate it to create a new allocation.")
+    def validate_budget_revision!(version)
+      if budget_locked?
+        return unless budget_attributes_changed?(budget_plan.campaign_version, version)
+
+        version.errors.add(:base, "The roster, earning dates, budget, schedule, and reward model are locked because cards have already been issued. Duplicate this campaign to create a new allocation.")
+      elsif persisted? && has_issued_cards? && version.budgeted? && versions.exists?(status: "active")
+        version.errors.add(:model_version, "cannot switch an existing active campaign with issued cards to a cash budget. Duplicate it to create a new allocation.")
       else
         return
       end
@@ -93,12 +112,22 @@ module Rewards
       allocations.each_with_object({}) do |(key, value), out|
         next if value.blank?
 
-        out[key.to_s] = if key.to_s == "split_by" && value.is_a?(Array)
-          value.map(&:to_s).uniq.sort
+        str_key = key.to_s
+        if str_key == "split_by" && value.is_a?(Array)
+          out[str_key] = value.map(&:to_s).uniq.sort
+        elsif str_key == "daily" && value.is_a?(Hash)
+          normalized_days = value.each_with_object({}) do |(day, day_hash), days_out|
+            next unless day_hash.is_a?(Hash)
+
+            clean_day = normalize_allocations(day_hash)
+            days_out[day.to_s] = clean_day if clean_day.any?
+          end
+          out[str_key] = normalized_days if normalized_days.any?
         elsif value.is_a?(Hash)
-          value.reject { |_, v| v.blank? }.transform_keys(&:to_s)
+          clean = value.reject { |_, v| v.blank? }.transform_keys(&:to_s)
+          out[str_key] = clean if clean.any?
         else
-          value
+          out[str_key] = value
         end
       end
     end

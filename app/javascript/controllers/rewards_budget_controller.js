@@ -4,13 +4,14 @@ export default class extends Controller {
   static targets = ["tiers", "template", "add", "share", "winnerShare", "total", "winnerTotal", "cashShare", "coinShare", "betterLuckShare", "coinField", "remaining", "remainingBetterLuck", "limitHint",
     "sampleBudget", "samplePopulation", "preview", "previewPanel", "manualPreview", "population", "singleModelSection", "selectedModel",
     "budgetField", "scheduleOption", "dateHint", "daily", "schedule", "weeks", "week", "weekTemplate", "dayTemplate", "copySelect", "day",
-    "scheduleTotal", "budgetHint", "split", "singleModeTab", "dailyModeTab", "splitModeLabel"]
+    "scheduleTotal", "budgetHint", "split", "splitEditor", "singleModeTab", "dailyModeTab", "splitModeLabel"]
   static values = { url: String, campaign: Boolean, locked: Boolean, agModels: Array }
 
   connect() {
     this.nextIndex = this.hasTiersTarget ? this.tiersTarget.children.length : 0
     if (this.hasManualPreviewTarget) this.manualPreviewTarget.hidden = true
     this.mainModel = this.hasSelectedModelTarget ? this.selectedModelTarget.value : ""
+    this.activeSplitDay = "1"
     this.syncFields()
     const showSchedule = this.campaignValue && !this.lockedValue && this.dailyTarget.checked
     const showSample = this.hasSampleBudgetTarget && this.sampleBudgetTarget.value && this.samplePopulationTarget.value
@@ -309,6 +310,12 @@ export default class extends Controller {
       this.scheduleTarget.hidden = !daily
       this.scheduleTarget.disabled = this.lockedValue || !daily
       if (daily) this.syncSchedule()
+      if (this.hasSplitEditorTarget) {
+        const hasEditor = this.splitEditorTarget.innerHTML.trim() !== ""
+        const hideEditor = this.lockedValue || !daily || !hasEditor
+        this.splitEditorTarget.hidden = hideEditor
+        this.splitEditorTarget.disabled = hideEditor
+      }
       this.previewPanelTarget.hidden = !(daily || budgeted)
       this.updateSplitModeLabel()
       return
@@ -502,6 +509,67 @@ export default class extends Controller {
     })
   }
 
+  selectSplitDay({ currentTarget }) {
+    this.activeSplitDay = currentTarget.dataset.daySplitTab
+    this.applyActiveSplitDay()
+  }
+
+  applyActiveSplitDay() {
+    if (!this.hasSplitEditorTarget) return
+
+    const tabs = Array.from(this.splitEditorTarget.querySelectorAll("[data-day-split-tab]"))
+    if (!tabs.length) return
+
+    const hasActive = tabs.some(tab => tab.dataset.daySplitTab === this.activeSplitDay)
+    if (!hasActive) this.activeSplitDay = tabs[0].dataset.daySplitTab
+
+    tabs.forEach(tab => {
+      const selected = tab.dataset.daySplitTab === this.activeSplitDay
+      tab.setAttribute("aria-selected", String(selected))
+      tab.tabIndex = selected ? 0 : -1
+    })
+    this.splitEditorTarget.querySelectorAll("[data-day-split]").forEach(panel => {
+      panel.hidden = panel.dataset.daySplit !== this.activeSplitDay
+    })
+  }
+
+  resetDaySplit({ currentTarget }) {
+    if (this.lockedValue) return
+
+    const panel = currentTarget.closest("[data-day-split]")
+    if (!panel) return
+
+    panel.querySelectorAll("input[data-split-key]").forEach(input => {
+      input.value = ""
+    })
+    this.refreshNow()
+  }
+
+  copyDaySplit({ currentTarget }) {
+    if (this.lockedValue) return
+
+    const scopeContainer = this.hasSplitEditorTarget ? this.splitEditorTarget : this.previewTarget
+    const sourcePanel = currentTarget.closest("[data-day-split]")
+    if (!sourcePanel) return
+
+    const scope = currentTarget.dataset.copyScope
+    const sourceModelId = sourcePanel.dataset.modelVersionId
+    const fixedValues = new Map()
+    sourcePanel.querySelectorAll("input[data-split-key]").forEach(input => {
+      if (input.value !== "") fixedValues.set(input.dataset.splitKey, input.value)
+    })
+
+    scopeContainer.querySelectorAll("[data-day-split]").forEach(panel => {
+      if (panel === sourcePanel) return
+      if (scope === "same-model" && panel.dataset.modelVersionId !== sourceModelId) return
+
+      panel.querySelectorAll("input[data-split-key]").forEach(input => {
+        input.value = fixedValues.get(input.dataset.splitKey) || ""
+      })
+    })
+    this.refreshNow()
+  }
+
   refreshNow() {
     this.request?.abort()
     clearTimeout(this.timer)
@@ -539,7 +607,7 @@ export default class extends Controller {
       })
       if (!response.ok) throw new Error("Preview request failed")
       if (this.campaignValue) {
-        const { population, html, amounts, total, split } = await response.json()
+        const { population, html, amounts, total, split, split_editor } = await response.json()
         if (request.signal.aborted) return
 
         if (!this.scheduleTarget.hidden && this.dateHintTarget.hidden) {
@@ -559,6 +627,14 @@ export default class extends Controller {
           this.splitTarget.innerHTML = split
           this.scheduleTotalTarget.textContent = total ? `₹${BigInt(total).toLocaleString("en-IN")} total across all earning days` :
             "Enter daily budgets or assign models with saved budgets."
+        }
+        if (this.hasSplitEditorTarget) {
+          const editorHtml = typeof split_editor === "string" ? split_editor : ""
+          const hideEditor = this.lockedValue || !this.dailyTarget.checked || editorHtml.trim() === ""
+          this.splitEditorTarget.innerHTML = editorHtml
+          this.splitEditorTarget.hidden = hideEditor
+          this.splitEditorTarget.disabled = hideEditor
+          this.applyActiveSplitDay()
         }
         this.populationTarget.textContent = population.toLocaleString("en-IN")
         this.previewTarget.innerHTML = html
