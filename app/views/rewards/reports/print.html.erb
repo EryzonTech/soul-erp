@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:">
+  <title>Scratch &amp; Win report</title>
+  <style>
+    <% { "Roboto" => "Roboto-Regular", "Malayalam" => "NotoSansMalayalam-Regular",
+      "Devanagari" => "NotoSansDevanagari-Regular", "Arabic" => "NotoSansArabic-Regular" }.each do |name, filename| %>
+      @font-face {
+        font-family: "<%= name %>";
+        src: url(data:font/ttf;base64,<%= Base64.strict_encode64(Rails.root.join("app/assets/fonts", "#{filename}.ttf").binread) %>) format("truetype");
+      }
+    <% end %>
+    <%= Rails.root.join("app/assets/stylesheets/reward_report_pdf.css").read.html_safe %>
+  </style>
+</head>
+<body>
+  <header class="report-header">
+    <h1>Scratch &amp; Win report</h1>
+    <p>Generated <%= Rewards::ZONE.now.strftime("%d %b %Y at %H:%M IST") %></p>
+    <dl class="report-filters">
+      <div><dt>Institute</dt><dd><%= institute_name %></dd></div>
+      <% if @filters[:campaign_id].present? %>
+        <div><dt>Campaign</dt><dd><%= @campaign_options.find { |_, id| id == @filters[:campaign_id] }&.first || "##{@filters[:campaign_id]}" %></dd></div>
+      <% end %>
+      <% if @filters[:assignment_id].present? %><div><dt>Assignment ID</dt><dd><%= @filters[:assignment_id] %></dd></div><% end %>
+      <% if @filters[:from] %><div><dt>From</dt><dd><%= l(@filters[:from], format: "%d %b %Y") %></dd></div><% end %>
+      <% if @filters[:to] %><div><dt>Through</dt><dd><%= l(@filters[:to], format: "%d %b %Y") %></dd></div><% end %>
+    </dl>
+  </header>
+
+  <section>
+    <h2>Campaign rewards</h2>
+    <% if @campaign_rows.any? %>
+      <%= render "rewards/reports/campaigns_table" %>
+    <% else %>
+      <p class="report-empty">No campaign activity matches these filters.</p>
+    <% end %>
+  </section>
+
+  <section>
+    <h2>Participant rewards</h2>
+    <% if @participant_rows.any? %>
+      <%= render "rewards/reports/participants_table" %>
+    <% else %>
+      <p class="report-empty">No participant rewards match these filters.</p>
+    <% end %>
+  </section>
+
+  <section>
+    <h2>Top 5 earners <span><%= Rewards::Reports::PERIODS.fetch(@filters[:period], "Today") %></span></h2>
+    <%= render "rewards/reports/rankings" %>
+  </section>
+</body>
+</html>

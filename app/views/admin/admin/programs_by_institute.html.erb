@@ -1,265 +1,215 @@
-<% content_for :styles do %>
-  <style>
-    .programs-header {
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-      border-radius: 16px 16px 0 0;
-      padding: 2rem;
-      color: white;
-      box-shadow: 0 4px 6px rgba(102, 126, 234, 0.1);
-    }
-    .programs-header h4 {
-      font-weight: 600;
-      margin: 0;
-      font-size: 1.75rem;
-    }
-    .programs-header .subtitle {
-      opacity: 0.9;
-      font-size: 0.95rem;
-      margin-top: 0.25rem;
-    }
-    .btn-back {
-      background: rgba(255, 255, 255, 0.2);
-      border: 1px solid rgba(255, 255, 255, 0.3);
-      color: white;
-      backdrop-filter: blur(10px);
-      font-weight: 500;
-      padding: 0.625rem 1.5rem;
-      border-radius: 10px;
-      transition: all 0.3s ease;
-    }
-    .btn-back:hover {
-      background: rgba(255, 255, 255, 0.3);
-      border-color: rgba(255, 255, 255, 0.5);
-      transform: translateY(-2px);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-      color: white;
-    }
-    .programs-card {
-      border: none;
-      border-radius: 16px;
-      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
-      overflow: hidden;
-    }
-    .programs-table {
-      margin: 0;
-    }
-    .programs-table thead th {
-      background: #f8f9fa;
-      border: none;
-      color: #495057;
-      font-weight: 600;
-      text-transform: uppercase;
-      font-size: 0.75rem;
-      letter-spacing: 0.5px;
-      padding: 1rem 1.25rem;
-    }
-    .programs-table tbody td {
-      padding: 1.25rem;
-      vertical-align: middle;
-      border-bottom: 1px solid #f0f0f0;
-    }
-    .programs-table tbody tr {
-      transition: all 0.2s ease;
-    }
-    .programs-table tbody tr:hover {
-      background: linear-gradient(90deg, rgba(102, 126, 234, 0.03) 0%, rgba(118, 75, 162, 0.03) 100%);
-      transform: scale(1.005);
-    }
-    .institute-name {
-      font-weight: 600;
-      color: #2c3e50;
-      font-size: 1rem;
-      transition: all 0.3s ease;
-    }
-    .institute-name:hover {
-      color: #667eea;
-      text-decoration: none;
-    }
-    .program-count {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-width: 60px;
-      padding: 0.5rem 1rem;
-      border-radius: 20px;
-      font-weight: 600;
-      font-size: 0.9rem;
-      transition: all 0.3s ease;
-      text-decoration: none;
-    }
-    .count-active {
-      background: linear-gradient(135deg, rgba(17, 153, 142, 0.1) 0%, rgba(56, 239, 125, 0.1) 100%);
-      color: #11998e;
-      border: 2px solid rgba(17, 153, 142, 0.2);
-    }
-    .count-active:hover {
-      background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
-      color: white;
-      transform: translateY(-2px);
-      box-shadow: 0 4px 12px rgba(17, 153, 142, 0.3);
-      text-decoration: none;
-    }
-    .count-total {
-      background: linear-gradient(135deg, rgba(102, 126, 234, 0.1) 0%, rgba(118, 75, 162, 0.1) 100%);
-      color: #667eea;
-      border: 2px solid rgba(102, 126, 234, 0.2);
-    }
-    .count-total:hover {
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-      color: white;
-      transform: translateY(-2px);
-      box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
-      text-decoration: none;
-    }
+<%
+  total_institutes = @institutes_programs.size
+  total_active = @institutes_programs.sum { |i| i[:active] }
+  total_programs = @institutes_programs.sum { |i| i[:total] }
+  total_other = [total_programs - total_active, 0].max
+%>
 
-    /* Mobile Responsive Styles */
-    @media (max-width: 768px) {
-      .programs-header {
-        padding: 1.25rem;
-        border-radius: 12px 12px 0 0;
-      }
-      
-      .programs-header h4 {
-        font-size: 1.25rem;
-        margin-bottom: 0.5rem;
-      }
-      
-      .programs-header .subtitle {
-        font-size: 0.85rem;
-        margin-bottom: 1rem;
-      }
-      
-      .programs-header > div {
-        flex-direction: column;
-        align-items: flex-start !important;
-      }
-      
-      .btn-back {
-        width: 100%;
-        justify-content: center;
-        padding: 0.75rem 1rem;
-        margin-top: 0.75rem;
-      }
-      
-      /* Card view for mobile */
-      .programs-table thead {
-        display: none;
-      }
-      
-      .programs-table tbody tr {
-        display: block;
-        margin-bottom: 1rem;
-        background: white;
-        border: 1px solid #e9ecef;
-        border-radius: 12px;
-        padding: 1rem;
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
-      }
-      
-      .programs-table tbody tr:hover {
-        transform: none;
-        background: white;
-      }
-      
-      .programs-table tbody td {
-        display: block;
-        padding: 0.5rem 0;
-        border: none;
-        text-align: left !important;
-      }
-      
-      .programs-table tbody td::before {
-        content: attr(data-label);
-        font-weight: 600;
-        color: #6c757d;
-        font-size: 0.75rem;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        display: block;
-        margin-bottom: 0.25rem;
-      }
-      
-      .programs-table tbody td:first-child {
-        padding-top: 0;
-      }
-      
-      .programs-table tbody td:last-child {
-        padding-bottom: 0;
-      }
-      
-      .institute-name {
-        font-size: 1.1rem;
-        margin-top: 0.25rem;
-      }
-      
-      .program-count {
-        display: inline-flex;
-        margin-top: 0.5rem;
-        margin-right: 0.5rem;
-      }
-    }
-    
-    @media (max-width: 480px) {
-      .programs-header {
-        padding: 1rem;
-      }
-      
-      .programs-header h4 {
-        font-size: 1.1rem;
-      }
-      
-      .programs-card {
-        border-radius: 12px;
-      }
-    }
-  </style>
-<% end %>
-
-<div class="programs-card">
-  <div class="programs-header">
-    <div class="d-flex justify-content-between align-items-center">
-      <div>
-        <h4 class="mb-1">Programs by Institution</h4>
-        <div class="subtitle"><i class="bi bi-building me-2"></i>Overview of training programs across all institutions</div>
+<div class="container-fluid px-3 px-md-4 ma-page">
+  <!-- HEADER -->
+  <div class="ma-header mb-4">
+    <div class="d-flex justify-content-between align-items-center ma-header-flex">
+      <div class="d-flex align-items-center gap-3">
+        <div class="ma-header-icon">
+          <i class="bi bi-collection-play-fill"></i>
+        </div>
+        <div>
+          <h4>Programs by Institution</h4>
+          <div class="ma-subtitle">Overview of training programs across all institutions</div>
+        </div>
       </div>
-      <%= link_to admin_root_path, class: "btn btn-back" do %>
-        <i class="bi bi-arrow-left me-2"></i> Back to Dashboard
+      <%= link_to admin_root_path, class: "btn-ma-back d-inline-flex align-items-center justify-content-center gap-2" do %>
+        <i class="bi bi-arrow-left"></i>
+        <span>Back to Dashboard</span>
       <% end %>
     </div>
   </div>
 
-  <div class="card-body p-0">
+  <!-- KPI SUMMARY CARDS -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3">
+      <div class="ma-kpi-card">
+        <div>
+          <div class="ma-kpi-label">Institutions</div>
+          <div class="ma-kpi-value text-dark"><%= total_institutes %></div>
+        </div>
+        <div class="ma-kpi-icon ma-kpi-icon-primary">
+          <i class="bi bi-buildings"></i>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-xl-3">
+      <div class="ma-kpi-card">
+        <div>
+          <div class="ma-kpi-label">Active Programs</div>
+          <div class="ma-kpi-value text-success"><%= total_active %></div>
+        </div>
+        <div class="ma-kpi-icon ma-kpi-icon-success">
+          <i class="bi bi-play-circle-fill"></i>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-xl-3">
+      <div class="ma-kpi-card">
+        <div>
+          <div class="ma-kpi-label">Other / Completed</div>
+          <div class="ma-kpi-value text-warning"><%= total_other %></div>
+        </div>
+        <div class="ma-kpi-icon ma-kpi-icon-warning">
+          <i class="bi bi-pause-circle"></i>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-xl-3">
+      <div class="ma-kpi-card">
+        <div>
+          <div class="ma-kpi-label">Total Programs</div>
+          <div class="ma-kpi-value text-primary"><%= total_programs %></div>
+        </div>
+        <div class="ma-kpi-icon ma-kpi-icon-info">
+          <i class="bi bi-grid-fill"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SEARCH & FILTER TOOLBAR -->
+  <div class="ma-toolbar mb-4">
+    <div class="row g-3 align-items-center">
+      <div class="col-12 col-md-6">
+        <div class="input-group ma-search-group">
+          <span class="input-group-text text-muted border-end-0"><i class="bi bi-search"></i></span>
+          <input type="text" id="progSearchInput" class="form-control border-start-0 ps-0"
+                 placeholder="Search institution by name..." oninput="filterProgramsTable()">
+        </div>
+      </div>
+      <div class="col-12 col-md-6 text-md-end">
+        <div class="ma-filter-pills">
+          <button type="button" class="ma-filter-btn active" onclick="setProgramsFilter('all', this)">All</button>
+          <button type="button" class="ma-filter-btn" onclick="setProgramsFilter('active', this)">
+            <i class="bi bi-play-circle text-success"></i> Has Active
+          </button>
+          <button type="button" class="ma-filter-btn" onclick="setProgramsFilter('none', this)">
+            <i class="bi bi-dash-circle text-muted"></i> No Active
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TABLE CARD -->
+  <div class="ma-table-card">
+    <div class="ma-table-header d-flex align-items-center justify-content-between">
+      <div class="d-flex align-items-center gap-2">
+        <i class="bi bi-buildings text-primary fs-5"></i>
+        <h6 class="fw-bold mb-0 text-dark">Institutions Overview</h6>
+      </div>
+      <span class="badge bg-light text-secondary border px-2 py-1" id="progVisibleCount">
+        Showing <%= total_institutes %> of <%= total_institutes %>
+      </span>
+    </div>
+
     <div class="table-responsive">
-      <table class="table programs-table">
+      <table class="table ma-table" id="progTable">
         <thead>
           <tr>
             <th>Institution</th>
             <th class="text-end">Active Programs</th>
             <th class="text-end">Total Programs</th>
+            <th class="text-end">Active Share</th>
+            <th class="text-end">View</th>
           </tr>
         </thead>
         <tbody>
           <% @institutes_programs.each do |inst| %>
-            <tr>
+            <%
+              rate = inst[:total] > 0 ? ((inst[:active].to_f / inst[:total]) * 100).round : 0
+              initials = inst[:name].to_s.split(/\s+/).first(2).map { |w| w[0] }.join.upcase
+              initials = inst[:name].to_s[0, 2].upcase if initials.blank?
+            %>
+            <tr class="prog-row"
+                data-name="<%= inst[:name].to_s.downcase %>"
+                data-has-active="<%= inst[:active] > 0 ? 'true' : 'false' %>">
               <td data-label="Institution">
-                <%= link_to admin_institute_path(inst[:id]), class: "institute-name" do %>
-                  <i class="bi bi-building me-2 text-muted"></i><%= inst[:name] %>
-                <% end %>
+                <div class="d-flex align-items-center gap-3">
+                  <span class="ma-avatar"><%= initials %></span>
+                  <%= link_to inst[:name], admin_institute_path(inst[:id]), class: "ma-entity-title" %>
+                </div>
               </td>
               <td data-label="Active Programs" class="text-end">
-                <%= link_to "/admin/institutes/#{inst[:id]}/programs?status=active", class: "program-count count-active" do %>
-                  <i class="bi bi-check-circle me-1"></i><%= inst[:active] %>
+                <%= link_to "/admin/institutes/#{inst[:id]}/programs?status=active", class: "ma-pill ma-pill-success" do %>
+                  <i class="bi bi-check-circle-fill"></i>
+                  <span><%= inst[:active] %></span>
                 <% end %>
               </td>
               <td data-label="Total Programs" class="text-end">
-                <%= link_to "/admin/institutes/#{inst[:id]}/programs", class: "program-count count-total" do %>
-                  <i class="bi bi-grid me-1"></i><%= inst[:total] %>
+                <%= link_to "/admin/institutes/#{inst[:id]}/programs", class: "ma-pill ma-pill-primary" do %>
+                  <i class="bi bi-grid-fill"></i>
+                  <span><%= inst[:total] %></span>
+                <% end %>
+              </td>
+              <td data-label="Active Share" class="text-end">
+                <div class="ma-progress-wrap justify-content-end">
+                  <div class="ma-progress">
+                    <div class="ma-progress-bar" style="width: <%= rate %>%;"></div>
+                  </div>
+                  <span class="small fw-semibold text-muted" style="min-width: 36px;"><%= rate %>%</span>
+                </div>
+              </td>
+              <td data-label="View" class="text-end">
+                <%= link_to "/admin/institutes/#{inst[:id]}/programs", class: "ma-action-btn", title: "View Programs" do %>
+                  <i class="bi bi-arrow-right"></i>
                 <% end %>
               </td>
             </tr>
           <% end %>
+          <tr id="progEmptyRow" style="display: none;">
+            <td colspan="5" class="text-center py-5 text-muted">
+              <i class="bi bi-search fs-2 d-block mb-2"></i>
+              No institutions match your current filter.
+            </td>
+          </tr>
         </tbody>
       </table>
     </div>
   </div>
 </div>
+
+<script>
+  (function() {
+    let activeFilter = 'all';
+
+    window.setProgramsFilter = function(filter, btn) {
+      activeFilter = filter;
+      btn.closest('.ma-filter-pills').querySelectorAll('.ma-filter-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      filterProgramsTable();
+    };
+
+    window.filterProgramsTable = function() {
+      const query = (document.getElementById('progSearchInput')?.value || '').trim().toLowerCase();
+      const rows = document.querySelectorAll('#progTable tbody tr.prog-row');
+      let visible = 0;
+
+      rows.forEach(row => {
+        const name = row.dataset.name || '';
+        const hasActive = row.dataset.hasActive === 'true';
+
+        const matchesSearch = !query || name.includes(query);
+        let matchesFilter = true;
+        if (activeFilter === 'active') matchesFilter = hasActive;
+        if (activeFilter === 'none') matchesFilter = !hasActive;
+
+        const show = matchesSearch && matchesFilter;
+        row.style.display = show ? '' : 'none';
+        if (show) visible++;
+      });
+
+      const countEl = document.getElementById('progVisibleCount');
+      if (countEl) countEl.textContent = `Showing ${visible} of ${rows.length}`;
+
+      const emptyRow = document.getElementById('progEmptyRow');
+      if (emptyRow) emptyRow.style.display = visible === 0 ? '' : 'none';
+    };
+  })();
+</script>

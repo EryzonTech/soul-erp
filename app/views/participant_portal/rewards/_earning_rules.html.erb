@@ -1,0 +1,28 @@
+<details class="scratch-earning-rules" id="scratch-earning-rules">
+  <summary>How to earn</summary>
+  <% if campaigns.empty? %>
+    <p class="mb-0">No earning campaigns are open to you right now.</p>
+  <% else %>
+    <% campaigns.each do |campaign, triggers| %>
+      <article>
+        <h2><%= campaign.name %></h2>
+        <p class="scratch-earning-dates">Earn from <%= l(campaign.starts_on, format: "%d %b %Y") %> through <%= l(campaign.ends_on, format: "%d %b %Y") %></p>
+        <% if campaign.description.present? %><p class="scratch-earning-copy"><%= campaign.description %></p><% end %>
+        <ul>
+          <% triggers.each do |key, options| %>
+            <li>
+              <% if key == "timed_login" %>
+                First login at or after <%= options.fetch("time") %> IST
+              <% else %>
+                <%= Rewards::CampaignVersion::TRIGGERS.fetch(key) %>
+              <% end %>
+              <span class="scratch-earning-limit">(<%= Rewards::CampaignVersion::LIMITS.fetch(options.fetch("limit")).downcase %>)</span>
+            </li>
+          <% end %>
+        </ul>
+        <% if campaign.daily_cap %><p>Daily limit of <%= pluralize(campaign.daily_cap, "card") %></p><% end %>
+        <% if campaign.rules.present? %><p class="scratch-earning-copy"><%= campaign.rules %></p><% end %>
+      </article>
+    <% end %>
+  <% end %>
+</details>

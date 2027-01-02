@@ -1,283 +1,619 @@
 <% content_for :styles do %>
   <style>
-    .participants-header {
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-      border-radius: 16px 16px 0 0;
-      padding: 2rem;
-      color: white;
-      box-shadow: 0 4px 6px rgba(102, 126, 234, 0.1);
+    .pbi-page {
+      padding: 0.25rem 0 2rem;
     }
-    .participants-header h4 {
-      font-weight: 600;
-      margin: 0;
-      font-size: 1.75rem;
-    }
-    .participants-header .subtitle {
-      opacity: 0.9;
-      font-size: 0.95rem;
-      margin-top: 0.25rem;
-    }
-    .btn-back {
-      background: rgba(255, 255, 255, 0.2);
-      border: 1px solid rgba(255, 255, 255, 0.3);
-      color: white;
-      backdrop-filter: blur(10px);
-      font-weight: 500;
-      padding: 0.625rem 1.5rem;
-      border-radius: 10px;
-      transition: all 0.3s ease;
-    }
-    .btn-back:hover {
-      background: rgba(255, 255, 255, 0.3);
-      border-color: rgba(255, 255, 255, 0.5);
-      transform: translateY(-2px);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-      color: white;
-    }
-    .participants-card {
-      border: none;
-      border-radius: 16px;
-      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+
+    /* Modern Page Header */
+    .pbi-header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #312e81 100%);
+      border-radius: 18px;
+      padding: 1.75rem 2rem;
+      color: #ffffff;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.14);
+      position: relative;
       overflow: hidden;
     }
-    .participants-table {
-      margin: 0;
+    .pbi-header::after {
+      content: '';
+      position: absolute;
+      top: -40%;
+      right: -10%;
+      width: 320px;
+      height: 320px;
+      background: radial-gradient(circle, rgba(99, 102, 241, 0.28) 0%, rgba(99, 102, 241, 0) 70%);
+      pointer-events: none;
     }
-    .participants-table thead th {
-      background: #f8f9fa;
-      border: none;
-      color: #495057;
-      font-weight: 600;
-      text-transform: uppercase;
-      font-size: 0.75rem;
-      letter-spacing: 0.5px;
-      padding: 1rem 1.25rem;
-    }
-    .participants-table tbody td {
-      padding: 1.25rem;
-      vertical-align: middle;
-      border-bottom: 1px solid #f0f0f0;
-    }
-    .participants-table tbody tr {
-      transition: all 0.2s ease;
-    }
-    .participants-table tbody tr:hover {
-      background: linear-gradient(90deg, rgba(102, 126, 234, 0.03) 0%, rgba(118, 75, 162, 0.03) 100%);
-      transform: scale(1.005);
-    }
-    .institute-name {
-      font-weight: 600;
-      color: #2c3e50;
-      font-size: 1rem;
-      transition: all 0.3s ease;
-    }
-    .institute-name:hover {
-      color: #667eea;
-      text-decoration: none;
-    }
-    .participant-count {
+    .pbi-header-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      min-width: 60px;
-      padding: 0.5rem 1rem;
-      border-radius: 20px;
-      font-weight: 600;
+      font-size: 1.35rem;
+      color: #ffffff;
+      box-shadow: 0 6px 16px rgba(99, 102, 241, 0.4);
+      flex-shrink: 0;
+    }
+    .pbi-header h4 {
+      font-weight: 700;
+      font-size: 1.5rem;
+      letter-spacing: -0.02em;
+      margin: 0;
+    }
+    .pbi-header .subtitle {
+      color: #cbd5e1;
       font-size: 0.9rem;
-      transition: all 0.3s ease;
+      margin-top: 0.25rem;
+    }
+    .btn-pbi-back {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+      backdrop-filter: blur(8px);
+      font-weight: 600;
+      font-size: 0.875rem;
+      padding: 0.6rem 1.25rem;
+      border-radius: 10px;
+      transition: all 0.2s ease;
+      position: relative;
+      z-index: 1;
       text-decoration: none;
     }
-    .count-approved {
-      background: linear-gradient(135deg, rgba(17, 153, 142, 0.1) 0%, rgba(56, 239, 125, 0.1) 100%);
-      color: #11998e;
-      border: 2px solid rgba(17, 153, 142, 0.2);
-    }
-    .count-approved:hover {
-      background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
-      color: white;
-      transform: translateY(-2px);
-      box-shadow: 0 4px 12px rgba(17, 153, 142, 0.3);
-      text-decoration: none;
-    }
-    .count-not-approved {
-      background: linear-gradient(135deg, rgba(235, 51, 73, 0.1) 0%, rgba(244, 92, 67, 0.1) 100%);
-      color: #eb3349;
-      border: 2px solid rgba(235, 51, 73, 0.2);
-    }
-    .count-not-approved:hover {
-      background: linear-gradient(135deg, #eb3349 0%, #f45c43 100%);
-      color: white;
-      transform: translateY(-2px);
-      box-shadow: 0 4px 12px rgba(235, 51, 73, 0.3);
-      text-decoration: none;
-    }
-    .count-total {
-      background: linear-gradient(135deg, rgba(102, 126, 234, 0.1) 0%, rgba(118, 75, 162, 0.1) 100%);
-      color: #667eea;
-      border: 2px solid rgba(102, 126, 234, 0.2);
-    }
-    .count-total:hover {
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-      color: white;
-      transform: translateY(-2px);
-      box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
-      text-decoration: none;
+    .btn-pbi-back:hover {
+      background: rgba(255, 255, 255, 0.22);
+      border-color: rgba(255, 255, 255, 0.4);
+      transform: translateY(-1px);
+      color: #ffffff;
     }
 
-    /* Mobile Responsive Styles */
+    /* KPI Summary Cards */
+    .pbi-kpi-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 1.15rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+      height: 100%;
+    }
+    .pbi-kpi-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+    }
+    .pbi-kpi-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #64748b;
+      margin-bottom: 0.25rem;
+    }
+    .pbi-kpi-value {
+      font-size: 1.65rem;
+      font-weight: 700;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+    }
+    .pbi-kpi-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.25rem;
+      flex-shrink: 0;
+    }
+    .pbi-kpi-icon-primary { background: #eef2ff; color: #4f46e5; }
+    .pbi-kpi-icon-success { background: #ecfdf5; color: #059669; }
+    .pbi-kpi-icon-danger  { background: #fef2f2; color: #dc2626; }
+    .pbi-kpi-icon-info    { background: #f0f9ff; color: #0284c7; }
+
+    /* Filter Toolbar */
+    .pbi-toolbar {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 0.9rem 1.15rem;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+    }
+    .pbi-search-group .input-group-text,
+    .pbi-search-group .form-control {
+      border-color: #e2e8f0;
+      background-color: #f8fafc;
+      font-size: 0.9rem;
+    }
+    .pbi-search-group .form-control:focus {
+      background-color: #ffffff;
+      border-color: #6366f1;
+      box-shadow: none;
+    }
+    .pbi-search-group:focus-within .input-group-text {
+      background-color: #ffffff;
+      border-color: #6366f1;
+      color: #6366f1 !important;
+    }
+
+    .pbi-filter-pills {
+      display: inline-flex;
+      align-items: center;
+      background: #f1f5f9;
+      padding: 3px;
+      border-radius: 10px;
+      border: 1px solid #e2e8f0;
+      gap: 3px;
+    }
+    .pbi-filter-btn {
+      border: none;
+      background: transparent;
+      color: #64748b;
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 0.42rem 0.85rem;
+      border-radius: 8px;
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+    .pbi-filter-btn:hover {
+      color: #0f172a;
+    }
+    .pbi-filter-btn.active {
+      background: #ffffff;
+      color: #4f46e5;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+    }
+
+    /* Main Table Card */
+    .pbi-table-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+      overflow: hidden;
+    }
+    .pbi-table-header {
+      padding: 1rem 1.35rem;
+      border-bottom: 1px solid #f1f5f9;
+      background: #ffffff;
+    }
+    .pbi-table {
+      margin: 0;
+    }
+    .pbi-table thead th {
+      background: #f8fafc;
+      border-bottom: 1px solid #e2e8f0;
+      border-top: none;
+      color: #64748b;
+      font-weight: 700;
+      text-transform: uppercase;
+      font-size: 0.72rem;
+      letter-spacing: 0.05em;
+      padding: 0.85rem 1.25rem;
+      white-space: nowrap;
+    }
+    .pbi-table tbody td {
+      padding: 1rem 1.25rem;
+      vertical-align: middle;
+      border-bottom: 1px solid #f1f5f9;
+    }
+    .pbi-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+    .pbi-table tbody tr {
+      transition: background-color 0.15s ease;
+    }
+    .pbi-table tbody tr:hover {
+      background-color: #f8fafc;
+    }
+
+    .pbi-inst-avatar {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 0.85rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 3px 8px rgba(99, 102, 241, 0.25);
+    }
+    .pbi-inst-name {
+      font-weight: 600;
+      color: #0f172a;
+      font-size: 0.95rem;
+      text-decoration: none;
+      transition: color 0.15s ease;
+    }
+    .pbi-inst-name:hover {
+      color: #4f46e5;
+    }
+
+    /* Count Pills */
+    .pbi-count-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.35rem;
+      min-width: 68px;
+      padding: 0.4rem 0.85rem;
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: 0.84rem;
+      text-decoration: none;
+      transition: all 0.2s ease;
+    }
+    .pbi-pill-approved {
+      background: #ecfdf5;
+      color: #059669;
+      border: 1px solid #a7f3d0;
+    }
+    .pbi-pill-approved:hover {
+      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+      border-color: transparent;
+      color: #ffffff;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 10px rgba(16, 185, 129, 0.3);
+    }
+    .pbi-pill-pending {
+      background: #fef2f2;
+      color: #dc2626;
+      border: 1px solid #fecaca;
+    }
+    .pbi-pill-pending:hover {
+      background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+      border-color: transparent;
+      color: #ffffff;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 10px rgba(239, 68, 68, 0.3);
+    }
+    .pbi-pill-total {
+      background: #eef2ff;
+      color: #4f46e5;
+      border: 1px solid #c7d2fe;
+    }
+    .pbi-pill-total:hover {
+      background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
+      border-color: transparent;
+      color: #ffffff;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 10px rgba(99, 102, 241, 0.3);
+    }
+
+    /* Progress bar */
+    .pbi-progress-wrap {
+      min-width: 120px;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+    .pbi-progress {
+      width: 72px;
+      height: 7px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .pbi-progress-bar {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #10b981 0%, #34d399 100%);
+      transition: width 0.3s ease;
+    }
+
+    /* Action icon button */
+    .pbi-action-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: #ffffff;
+      text-decoration: none;
+      box-shadow: 0 3px 8px rgba(102, 126, 234, 0.28);
+      transition: all 0.2s ease;
+    }
+    .pbi-action-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 14px rgba(102, 126, 234, 0.4);
+      color: #ffffff;
+    }
+
+    /* Mobile Responsive */
     @media (max-width: 768px) {
-      .participants-header {
+      .pbi-header {
         padding: 1.25rem;
-        border-radius: 12px 12px 0 0;
+        border-radius: 14px;
       }
-      
-      .participants-header h4 {
+      .pbi-header h4 {
         font-size: 1.25rem;
-        margin-bottom: 0.5rem;
       }
-      
-      .participants-header .subtitle {
-        font-size: 0.85rem;
-        margin-bottom: 1rem;
-      }
-      
-      .participants-header > div {
+      .pbi-header-flex {
         flex-direction: column;
         align-items: flex-start !important;
+        gap: 1rem;
       }
-      
-      .btn-back {
+      .btn-pbi-back {
         width: 100%;
-        justify-content: center;
-        padding: 0.75rem 1rem;
-        margin-top: 0.75rem;
+        text-align: center;
       }
-      
-      /* Card view for mobile */
-      .participants-table thead {
+      .pbi-table thead {
         display: none;
       }
-      
-      .participants-table tbody tr {
+      .pbi-table tbody tr {
         display: block;
-        margin-bottom: 1rem;
-        background: white;
-        border: 1px solid #e9ecef;
+        margin: 0.75rem;
+        border: 1px solid #e2e8f0;
         border-radius: 12px;
-        padding: 1rem;
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+        padding: 0.85rem 1rem;
+        background: #ffffff;
       }
-      
-      .participants-table tbody tr:hover {
-        transform: none;
-        background: white;
-      }
-      
-      .participants-table tbody td {
-        display: block;
-        padding: 0.5rem 0;
+      .pbi-table tbody td {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0.45rem 0;
         border: none;
         text-align: left !important;
       }
-      
-      .participants-table tbody td::before {
+      .pbi-table tbody td::before {
         content: attr(data-label);
-        font-weight: 600;
-        color: #6c757d;
-        font-size: 0.75rem;
+        font-weight: 700;
+        color: #64748b;
+        font-size: 0.72rem;
         text-transform: uppercase;
-        letter-spacing: 0.5px;
-        display: block;
-        margin-bottom: 0.25rem;
+        letter-spacing: 0.04em;
       }
-      
-      .participants-table tbody td:first-child {
-        padding-top: 0;
-      }
-      
-      .participants-table tbody td:last-child {
-        padding-bottom: 0;
-      }
-      
-      .institute-name {
-        font-size: 1.1rem;
-        margin-top: 0.25rem;
-      }
-      
-      .participant-count {
-        display: inline-flex;
-        margin-top: 0.5rem;
-        margin-right: 0.5rem;
-      }
-    }
-    
-    @media (max-width: 480px) {
-      .participants-header {
-        padding: 1rem;
-      }
-      
-      .participants-header h4 {
-        font-size: 1.1rem;
-      }
-      
-      .participants-card {
-        border-radius: 12px;
+      .pbi-table tbody td:first-child::before {
+        display: none;
       }
     }
   </style>
 <% end %>
 
-<div class="participants-card">
-  <div class="participants-header">
-    <div class="d-flex justify-content-between align-items-center">
-      <div>
-        <h4 class="mb-1">Participants by Institution</h4>
-        <div class="subtitle"><i class="bi bi-people me-2"></i>Overview of participant approvals across all institutions</div>
+<%
+  total_institutes = @institutes_participants.size
+  total_approved = @institutes_participants.sum { |i| i[:approved] }
+  total_not_approved = @institutes_participants.sum { |i| i[:not_approved] }
+  total_participants = @institutes_participants.sum { |i| i[:total] }
+%>
+
+<div class="container-fluid px-3 px-md-4 pbi-page">
+  <!-- HEADER -->
+  <div class="pbi-header mb-4">
+    <div class="d-flex justify-content-between align-items-center pbi-header-flex">
+      <div class="d-flex align-items-center gap-3">
+        <div class="pbi-header-icon">
+          <i class="bi bi-people-fill"></i>
+        </div>
+        <div>
+          <h4>Participants by Institution</h4>
+          <div class="subtitle">Overview of participant approvals across all institutions</div>
+        </div>
       </div>
-      <%= link_to admin_root_path, class: "btn btn-back" do %>
-        <i class="bi bi-arrow-left me-2"></i> Back to Dashboard
+      <%= link_to admin_root_path, class: "btn-pbi-back d-inline-flex align-items-center justify-content-center gap-2" do %>
+        <i class="bi bi-arrow-left"></i>
+        <span>Back to Dashboard</span>
       <% end %>
     </div>
   </div>
 
-  <div class="card-body p-0">
+  <!-- KPI SUMMARY CARDS -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3">
+      <div class="pbi-kpi-card">
+        <div>
+          <div class="pbi-kpi-label">Institutions</div>
+          <div class="pbi-kpi-value text-dark"><%= total_institutes %></div>
+        </div>
+        <div class="pbi-kpi-icon pbi-kpi-icon-primary">
+          <i class="bi bi-buildings"></i>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-xl-3">
+      <div class="pbi-kpi-card">
+        <div>
+          <div class="pbi-kpi-label">Approved</div>
+          <div class="pbi-kpi-value text-success"><%= total_approved %></div>
+        </div>
+        <div class="pbi-kpi-icon pbi-kpi-icon-success">
+          <i class="bi bi-check-circle-fill"></i>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-xl-3">
+      <div class="pbi-kpi-card">
+        <div>
+          <div class="pbi-kpi-label">Not Approved</div>
+          <div class="pbi-kpi-value text-danger"><%= total_not_approved %></div>
+        </div>
+        <div class="pbi-kpi-icon pbi-kpi-icon-danger">
+          <i class="bi bi-clock-history"></i>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-xl-3">
+      <div class="pbi-kpi-card">
+        <div>
+          <div class="pbi-kpi-label">Total Participants</div>
+          <div class="pbi-kpi-value text-primary"><%= total_participants %></div>
+        </div>
+        <div class="pbi-kpi-icon pbi-kpi-icon-info">
+          <i class="bi bi-people"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SEARCH & FILTER TOOLBAR -->
+  <div class="pbi-toolbar mb-4">
+    <div class="row g-3 align-items-center">
+      <div class="col-12 col-md-6">
+        <div class="input-group pbi-search-group">
+          <span class="input-group-text text-muted border-end-0"><i class="bi bi-search"></i></span>
+          <input type="text" id="pbiSearchInput" class="form-control border-start-0 ps-0"
+                 placeholder="Search institution by name..." oninput="filterPbiTable()">
+        </div>
+      </div>
+      <div class="col-12 col-md-6 text-md-end">
+        <div class="pbi-filter-pills">
+          <button type="button" class="pbi-filter-btn active" data-filter="all" onclick="setPbiFilter('all', this)">
+            All
+          </button>
+          <button type="button" class="pbi-filter-btn" data-filter="pending" onclick="setPbiFilter('pending', this)">
+            <i class="bi bi-exclamation-circle text-danger"></i> Has Pending
+          </button>
+          <button type="button" class="pbi-filter-btn" data-filter="complete" onclick="setPbiFilter('complete', this)">
+            <i class="bi bi-check-circle text-success"></i> Fully Approved
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TABLE CARD -->
+  <div class="pbi-table-card">
+    <div class="pbi-table-header d-flex align-items-center justify-content-between">
+      <div class="d-flex align-items-center gap-2">
+        <i class="bi bi-building-check text-primary fs-5"></i>
+        <h6 class="fw-bold mb-0 text-dark">Institutions Overview</h6>
+      </div>
+      <span class="badge bg-light text-secondary border px-2 py-1" id="pbiVisibleCount">
+        Showing <%= total_institutes %> of <%= total_institutes %>
+      </span>
+    </div>
+
     <div class="table-responsive">
-      <table class="table participants-table">
+      <table class="table pbi-table" id="pbiTable">
         <thead>
           <tr>
             <th>Institution</th>
             <th class="text-end">Approved</th>
             <th class="text-end">Not Approved</th>
             <th class="text-end">Total</th>
+            <th class="text-end">Approval Rate</th>
+            <th class="text-end">View</th>
           </tr>
         </thead>
         <tbody>
           <% @institutes_participants.each do |inst| %>
-            <tr>
+            <%
+              rate = inst[:total] > 0 ? ((inst[:approved].to_f / inst[:total]) * 100).round : 0
+              initials = inst[:name].to_s.split(/\s+/).first(2).map { |w| w[0] }.join.upcase
+              initials = inst[:name].to_s[0, 2].upcase if initials.blank?
+            %>
+            <tr class="pbi-row"
+                data-name="<%= inst[:name].to_s.downcase %>"
+                data-pending="<%= inst[:not_approved] > 0 ? 'true' : 'false' %>"
+                data-total="<%= inst[:total] %>">
               <td data-label="Institution">
-                <%= link_to admin_institute_path(inst[:id]), class: "institute-name" do %>
-                  <i class="bi bi-building me-2 text-muted"></i><%= inst[:name] %>
-                <% end %>
+                <div class="d-flex align-items-center gap-3">
+                  <span class="pbi-inst-avatar"><%= initials %></span>
+                  <%= link_to inst[:name], admin_institute_path(inst[:id]), class: "pbi-inst-name" %>
+                </div>
               </td>
               <td data-label="Approved" class="text-end">
-                <%= link_to "/admin/institutes/#{inst[:id]}/participants?status=approved", class: "participant-count count-approved" do %>
-                  <i class="bi bi-check-circle me-1"></i><%= inst[:approved] %>
+                <%= link_to "/admin/institutes/#{inst[:id]}/participants?status=approved", class: "pbi-count-pill pbi-pill-approved" do %>
+                  <i class="bi bi-check-circle-fill"></i>
+                  <span><%= inst[:approved] %></span>
                 <% end %>
               </td>
               <td data-label="Not Approved" class="text-end">
-                <%= link_to "/admin/institutes/#{inst[:id]}/participants?status=not_approved", class: "participant-count count-not-approved" do %>
-                  <i class="bi bi-x-circle me-1"></i><%= inst[:not_approved] %>
+                <%= link_to "/admin/institutes/#{inst[:id]}/participants?status=not_approved", class: "pbi-count-pill pbi-pill-pending" do %>
+                  <i class="bi bi-x-circle-fill"></i>
+                  <span><%= inst[:not_approved] %></span>
                 <% end %>
               </td>
               <td data-label="Total" class="text-end">
-                <%= link_to "/admin/institutes/#{inst[:id]}/participants", class: "participant-count count-total" do %>
-                  <i class="bi bi-people-fill me-1"></i><%= inst[:total] %>
+                <%= link_to "/admin/institutes/#{inst[:id]}/participants", class: "pbi-count-pill pbi-pill-total" do %>
+                  <i class="bi bi-people-fill"></i>
+                  <span><%= inst[:total] %></span>
+                <% end %>
+              </td>
+              <td data-label="Approval Rate" class="text-end">
+                <div class="pbi-progress-wrap justify-content-end">
+                  <div class="pbi-progress">
+                    <div class="pbi-progress-bar" style="width: <%= rate %>%;"></div>
+                  </div>
+                  <span class="small fw-semibold text-muted" style="min-width: 36px;"><%= rate %>%</span>
+                </div>
+              </td>
+              <td data-label="View" class="text-end">
+                <%= link_to "/admin/institutes/#{inst[:id]}/participants", class: "pbi-action-btn", title: "View Participants" do %>
+                  <i class="bi bi-arrow-right"></i>
                 <% end %>
               </td>
             </tr>
           <% end %>
+          <tr id="pbiEmptyRow" style="display: none;">
+            <td colspan="6" class="text-center py-5 text-muted">
+              <i class="bi bi-search fs-2 d-block mb-2"></i>
+              No institutions match your current filter.
+            </td>
+          </tr>
         </tbody>
       </table>
     </div>
   </div>
 </div>
+
+<script>
+  (function() {
+    let activeFilter = 'all';
+
+    window.setPbiFilter = function(filter, btn) {
+      activeFilter = filter;
+      document.querySelectorAll('.pbi-filter-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      filterPbiTable();
+    };
+
+    window.filterPbiTable = function() {
+      const query = (document.getElementById('pbiSearchInput')?.value || '').trim().toLowerCase();
+      const rows = document.querySelectorAll('#pbiTable tbody tr.pbi-row');
+      let visible = 0;
+
+      rows.forEach(row => {
+        const name = row.dataset.name || '';
+        const hasPending = row.dataset.pending === 'true';
+        const total = parseInt(row.dataset.total || '0', 10);
+
+        const matchesSearch = !query || name.includes(query);
+        let matchesFilter = true;
+        if (activeFilter === 'pending') {
+          matchesFilter = hasPending;
+        } else if (activeFilter === 'complete') {
+          matchesFilter = !hasPending && total > 0;
+        }
+
+        const show = matchesSearch && matchesFilter;
+        row.style.display = show ? '' : 'none';
+        if (show) visible++;
+      });
+
+      const countEl = document.getElementById('pbiVisibleCount');
+      if (countEl) {
+        countEl.textContent = `Showing ${visible} of ${rows.length}`;
+      }
+
+      const emptyRow = document.getElementById('pbiEmptyRow');
+      if (emptyRow) {
+        emptyRow.style.display = visible === 0 ? '' : 'none';
+      }
+    };
+  })();
+</script>

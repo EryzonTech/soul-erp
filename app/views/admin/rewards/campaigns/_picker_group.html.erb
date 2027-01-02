@@ -1,0 +1,45 @@
+<% picker_target = local_assigns[:picker_target] %>
+<% assignments_picker = picker_target == "assignments" || (picker_target.nil? && group[:id]) %>
+<% group_noun = picker_target == "sections" ? "sections" : "assignments" %>
+<% if group[:id] %>
+  <div class="reward-picker-group" data-reward-options-group="<%= group[:id] %>" role="group" aria-label="<%= group[:label] %>">
+    <div class="reward-picker-group-heading">
+      <strong data-reward-options-group-label><%= group[:label] %></strong>
+      <div class="reward-picker-group-actions">
+        <label>
+          <input type="checkbox" class="form-check-input" data-reward-options-select-all
+            aria-label="Select all <%= group_noun %> for <%= group[:label] %>" disabled>
+          <span>Select all</span>
+        </label>
+        <% if assignments_picker %>
+          <span class="reward-no-match-info" data-reward-no-match-info hidden tabindex="0" role="button" aria-label="Why are there no matching assignments?">
+            <i class="bi bi-info-circle" aria-hidden="true"></i>
+            <span class="reward-info-tooltip" role="tooltip" data-reward-no-match-tooltip></span>
+          </span>
+        <% end %>
+      </div>
+    </div>
+    <div data-reward-options-group-items>
+<% end %>
+<% group[:options].each do |id, text, *metadata| %>
+  <% data = { reward_options_item: true } %>
+  <% if assignments_picker %>
+    <% data.merge!(starts_on: metadata[0], ends_on: metadata[1], assignment_active: metadata[2]) %>
+  <% elsif metadata.present? %>
+    <% data[:question_type] = metadata[0] %>
+    <% data[:assignment_ids] = metadata[1] if metadata[1].present? %>
+    <% data[:institute_id] = metadata[2] if metadata[2].present? %>
+    <% data[:category_id] = metadata[3] if metadata[3].present? %>
+    <% data[:category_name] = metadata[4] if metadata[4].present? %>
+    <% data[:required] = metadata[5] if metadata[5].present? %>
+  <% end %>
+  <label>
+    <%= check_box_tag name, id, selected_ids.include?(id), id: nil, class: "form-check-input",
+      data: data %>
+    <span><%= text %></span>
+  </label>
+<% end %>
+<% if group[:id] %>
+    </div>
+  </div>
+<% end %>

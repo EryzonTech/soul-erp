@@ -140,6 +140,11 @@
           <span>Back</span>
         <% end %>
 
+        <% if ParticipantSupportSession.eligible?(current_user, @participant, current_institute) %>
+          <%= render "shared/login_as_participant", name: @participant.user.full_name, institute: current_institute,
+              path: login_as_institute_admin_participant_path(@participant, origin: "detail"), variant: :cta %>
+        <% end %>
+
         <%= link_to edit_institute_admin_participant_path(@participant), class: "btn-edit-profile d-inline-flex align-items-center gap-2" do %>
           <i class="bi bi-pencil"></i>
           <span>Edit Profile</span>

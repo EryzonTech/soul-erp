@@ -1,0 +1,12 @@
+<% content_for :styles do %>
+  <%= turbo_exempts_page_from_cache_tag unless supporting_participant? %>
+  <%= stylesheet_link_tag "participant_rewards" %>
+<% end %>
+
+<div class="participant-rewards" <% unless supporting_participant? %>data-controller="scratch-card"<% end %>
+  <% if @card_to_open %>data-scratch-card-open-ticket-value="<%= dom_id(@card_to_open) %>"<% end %>>
+  <div id="participant-rewards-dashboard" class="scratch-page-content">
+    <%= render "dashboard" %>
+  </div>
+  <%= render "scratch_dialog" unless supporting_participant? %>
+</div>

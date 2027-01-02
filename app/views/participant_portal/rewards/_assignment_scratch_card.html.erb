@@ -1,0 +1,9 @@
+<div id="assignment-scratch-card" data-turbo-temporary data-controller="scratch-card"
+  data-scratch-card-earned-card-value="<%= { id: card.id, title: card.campaign_version.name,
+    action: participant_portal_reveal_reward_card_path(card, inline: true) }.to_json %>"
+  data-scratch-card-return-focus-value="participant-dashboard-heading">
+  <%= render "participant_portal/rewards/scratch_dialog" %>
+  <noscript>
+    <%= link_to "Scratch your earned card", participant_portal_rewards_path(open_card: card.id, anchor: "reward-card-list") %>
+  </noscript>
+</div>

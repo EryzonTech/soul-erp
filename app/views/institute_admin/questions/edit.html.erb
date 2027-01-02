@@ -6,7 +6,7 @@
       </div>
       <h5 class="mb-0">Edit Question</h5>
     </div>
-    <%= link_to institute_admin_question_path(@question), class: "btn btn-outline-secondary" do %>
+    <%= link_to institute_admin_question_path(@master_source || @question), class: "btn btn-outline-secondary" do %>
       <i class="bi bi-arrow-left"></i> Back to Question
     <% end %>
   </div>

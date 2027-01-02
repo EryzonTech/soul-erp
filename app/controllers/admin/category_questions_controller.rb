@@ -133,6 +133,7 @@ module Admin
       params.require(:question).permit(
         :title,
         :description,
+        :instructions_json,
         :display_name,
         :question_type,
         :required,
@@ -143,7 +144,13 @@ module Admin
         :from_day,
         :to_day,
         options_attributes: [ :id, :text, :value, :correct, :_destroy ]
-      )
+      ).tap do |attributes|
+        if attributes[:instructions_json].present?
+          attributes.delete(:description)
+          attributes[:instruction_editor] = QuestionImage.new(current_user, nil)
+          attributes[:instruction_audio_editor] = QuestionAudio.new(current_user, nil)
+        end
+      end
     end
 
     def sanitize_question_params(params)

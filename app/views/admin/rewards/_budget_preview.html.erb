@@ -1,0 +1,647 @@
+<% model_preview = local_assigns[:model_preview] %>
+<% preview_locked = local_assigns.fetch(:locked, false) %>
+<% if messages.present? %>
+  <ul class="reward-field-errors" role="status">
+    <% messages.each do |message| %><li><%= message %></li><% end %>
+  </ul>
+<% end %>
+<% if summary&.key?("days") %>
+  <% days = summary.fetch("days") %>
+  <% total_budget = reward_rupees(summary.fetch("allocated_rupees")) %>
+  <% total_cash = days.sum { |r| r.fetch("cash_winners").to_i } %>
+  <% total_coins = days.sum { |r| r.fetch("coin_recipients").to_i } %>
+  <div class="reward-daily-preview-wrap" data-budget-allocated="<%= summary.fetch("allocated_rupees") %>">
+    <div class="reward-daily-summary">
+      <div class="reward-daily-summary-stat">
+        <span>Total budget</span>
+        <strong><%= total_budget %></strong>
+      </div>
+      <div class="reward-daily-summary-stat">
+        <span>Earning days</span>
+        <strong><%= pluralize(days.size, "day") %></strong>
+      </div>
+      <div class="reward-daily-summary-stat">
+        <span>Cash winners</span>
+        <strong><%= number_with_delimiter(total_cash) %></strong>
+      </div>
+      <div class="reward-daily-summary-stat">
+        <span>Coin winners</span>
+        <strong><%= number_with_delimiter(total_coins) %></strong>
+      </div>
+    </div>
+    <% if summary["model_allocations"].present? %>
+      <div class="reward-model-pills">
+        <% summary["model_allocations"].each_with_index do |item, idx| %>
+          <% fixed_days = item.fetch("days") - item.fetch("open_days") %>
+          <% remaining = item.fetch("budget") - item.fetch("fixed_total") %>
+          <span class="reward-model-pill" data-color="<%= idx % 7 %>">
+            <span class="reward-model-pill-dot" aria-hidden="true"></span>
+            <strong><%= item.fetch("name") %></strong>
+            <span>
+              <% if item.fetch("manual") %>
+                <%= reward_rupees(item.fetch("budget")) %> across <%= pluralize(item.fetch("days"), "day") %> (manual)
+              <% elsif item["open_days"].to_i.zero? %>
+                <%= reward_rupees(item.fetch("budget")) %> fixed across <%= pluralize(item.fetch("days"), "day") %>
+              <% elsif item["fixed_total"].to_i.positive? %>
+                <%= reward_rupees(item.fetch("budget")) %> total:
+                <%= reward_rupees(item.fetch("fixed_total")) %> fixed (<%= pluralize(fixed_days, "day") %>) ·
+                <%= reward_rupees(remaining) %> ÷ <%= pluralize(item.fetch("open_days"), "auto day") %> =
+                <strong><%= reward_rupees(item.fetch("base")) %><%= "–#{reward_rupees(item.fetch("base") + 1)}" if item.fetch("extra").positive? %>/day</strong>
+              <% else %>
+                <%= reward_rupees(item.fetch("budget")) %> ÷ <%= pluralize(item.fetch("days"), "day") %> =
+                <strong><%= reward_rupees(item.fetch("base")) %><%= "–#{reward_rupees(item.fetch("base") + 1)}" if item.fetch("extra").positive? %>/day</strong>
+              <% end %>
+            </span>
+          </span>
+        <% end %>
+      </div>
+    <% end %>
+    <% model_colors = (summary["model_allocations"] || []).each_with_index.to_h { |item, idx| [item.fetch("version_id"), idx % 7] } %>
+    <div class="reward-table-wrap reward-daily-preview" role="region" aria-label="Daily allocations" tabindex="0">
+      <table class="table align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Model</th>
+            <th>Day budget</th>
+            <th>Participants</th>
+            <th>Cash winners</th>
+            <th>Coins</th>
+            <th>Better Luck</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% days.each_with_index do |row, row_idx| %>
+            <% color_idx = model_colors.fetch(row.fetch("model_version_id"), 0) %>
+            <% target_budget = row["budget_rupees"] || row.fetch("allocated_rupees") %>
+            <% has_split = row["institutes"].present? || row["flat_assignments"].present? || row["flat_sections"].present? %>
+            <% split_count = row["institutes"]&.size || row["flat_assignments"]&.size || row["flat_sections"]&.size || 0 %>
+            <% custom_split = row["has_custom_split"] %>
+            <tr>
+              <th scope="row"><%= Date.iso8601(row.fetch("date")).strftime("%a, %d %b") %></th>
+              <td>
+                <span class="reward-model-pill reward-model-pill--sm" data-color="<%= color_idx %>">
+                  <span class="reward-model-pill-dot" aria-hidden="true"></span>
+                  <strong><%= row.fetch("model") %></strong>
+                </span>
+              </td>
+              <td>
+                <span class="reward-stat-pill reward-stat-pill--budget"><%= reward_rupees(target_budget) %></span>
+                <% if has_split %>
+                  <details class="reward-day-split-details mt-1">
+                    <summary class="small text-muted">
+                      <span>Split (<%= split_count %>)</span>
+                      <span class="reward-split-badge <%= custom_split ? "is-fixed" : "is-auto" %> ms-1"><%= custom_split ? "Custom" : "Auto" %></span>
+                    </summary>
+                    <ul class="list-unstyled small mb-0 mt-1 reward-day-split-list">
+                      <% if row["institutes"].present? %>
+                        <% row["institutes"].each do |inst| %>
+                          <li>
+                            <strong><%= inst.fetch("name") %></strong>: <%= reward_rupees(inst["budget_rupees"].to_i) %>
+                            <% if inst["assignments"].present? %>
+                              <ul class="list-unstyled ps-3 mb-0 text-muted">
+                                <% inst["assignments"].each do |asgn| %>
+                                  <li>
+                                    <%= asgn.fetch("title") %>: <%= reward_rupees(asgn["budget_rupees"].to_i) %>
+                                    <% if asgn["sections"].present? %>
+                                      <ul class="list-unstyled ps-3 mb-0">
+                                        <% asgn["sections"].each do |sec| %>
+                                          <li>&#8627; <%= sec.fetch("name") %>: <%= reward_rupees(sec["budget_rupees"].to_i) %></li>
+                                        <% end %>
+                                      </ul>
+                                    <% end %>
+                                  </li>
+                                <% end %>
+                              </ul>
+                            <% elsif inst["sections"].present? %>
+                              <ul class="list-unstyled ps-3 mb-0 text-muted">
+                                <% inst["sections"].each do |sec| %>
+                                  <li>&#8627; <%= sec.fetch("name") %>: <%= reward_rupees(sec["budget_rupees"].to_i) %></li>
+                                <% end %>
+                              </ul>
+                            <% end %>
+                          </li>
+                        <% end %>
+                      <% elsif row["flat_assignments"].present? %>
+                        <% row["flat_assignments"].each do |asgn| %>
+                          <li>
+                            <strong><%= asgn.fetch("title") %></strong> <span class="text-muted">(<%= asgn["institute_name"] %>)</span>: <%= reward_rupees(asgn["budget_rupees"].to_i) %>
+                            <% if asgn["sections"].present? %>
+                              <ul class="list-unstyled ps-3 mb-0 text-muted">
+                                <% asgn["sections"].each do |sec| %>
+                                  <li>&#8627; <%= sec.fetch("name") %>: <%= reward_rupees(sec["budget_rupees"].to_i) %></li>
+                                <% end %>
+                              </ul>
+                            <% end %>
+                          </li>
+                        <% end %>
+                      <% elsif row["flat_sections"].present? %>
+                        <% row["flat_sections"].each do |sec| %>
+                          <li><strong><%= sec.fetch("name") %></strong> <span class="text-muted">(<%= sec["institute_name"] %>)</span>: <%= reward_rupees(sec["budget_rupees"].to_i) %></li>
+                        <% end %>
+                      <% end %>
+                    </ul>
+                  </details>
+                <% end %>
+              </td>
+              <td><strong><%= number_with_delimiter(row.fetch("population")) %></strong></td>
+              <td><span class="reward-stat-pill reward-stat-pill--cash"><%= number_with_delimiter(row.fetch("cash_winners")) %></span></td>
+              <td><span class="reward-stat-pill reward-stat-pill--coins"><%= number_with_delimiter(row.fetch("coin_recipients")) %></span></td>
+              <td><span class="reward-stat-pill reward-stat-pill--muted"><%= number_with_delimiter(row.fetch("better_luck")) %></span></td>
+            </tr>
+          <% end %>
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row" colspan="2">Total across <%= pluralize(days.size, "day") %></th>
+            <td><%= total_budget %></td>
+            <td>—</td>
+            <td><%= number_with_delimiter(total_cash) %></td>
+            <td><%= number_with_delimiter(total_coins) %></td>
+            <td>—</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+<% elsif summary&.key?("institutes") %>
+  <% institutes = summary.fetch("institutes") %>
+  <% total_assignments = institutes.sum { |inst| inst.fetch("assignments").size } %>
+  <% total_sections = summary["sections_count"].to_i %>
+  <div class="reward-daily-preview-wrap" data-budget-allocated="<%= summary.fetch("allocated_rupees") if messages.empty? %>">
+    <div class="reward-daily-summary">
+      <div class="reward-daily-summary-stat">
+        <span>Total budget</span>
+        <strong><%= reward_rupees(summary.fetch("allocated_rupees")) %></strong>
+      </div>
+      <div class="reward-daily-summary-stat">
+        <span>Participants</span>
+        <strong><%= number_with_delimiter(summary.fetch("population")) %></strong>
+      </div>
+      <div class="reward-daily-summary-stat">
+        <span>Institutes</span>
+        <strong><%= institutes.size %></strong>
+      </div>
+      <div class="reward-daily-summary-stat">
+        <span>Assignments</span>
+        <strong><%= total_assignments %></strong>
+      </div>
+      <% if total_sections.positive? %>
+        <div class="reward-daily-summary-stat">
+          <span>Sections</span>
+          <strong><%= total_sections %></strong>
+        </div>
+      <% end %>
+      <div class="reward-daily-summary-stat">
+        <span>Cash winners</span>
+        <strong><%= number_with_delimiter(summary.fetch("cash_winners")) %></strong>
+      </div>
+      <div class="reward-daily-summary-stat">
+        <span>Coins</span>
+        <strong><%= number_with_delimiter(summary.fetch("coin_recipients")) %></strong>
+      </div>
+      <div class="reward-daily-summary-stat">
+        <span>Better Luck</span>
+        <strong><%= number_with_delimiter(summary.fetch("better_luck")) %></strong>
+      </div>
+    </div>
+    <% unless preview_locked %>
+      <p class="small text-muted mb-0">Equal split by default. Edit any institute, assignment, or section budget to fix it; clear to return to Auto.</p>
+    <% end %>
+    <div class="reward-scoped-institutes">
+      <% institutes.each_with_index do |inst, inst_idx| %>
+        <section class="reward-scoped-card" aria-label="<%= inst.fetch("name") %> budget allocation">
+          <header class="reward-scoped-header">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+              <span class="reward-model-pill reward-model-pill--sm" data-color="<%= inst_idx % 7 %>">
+                <span class="reward-model-pill-dot" aria-hidden="true"></span>
+                <strong><%= inst.fetch("name") %></strong>
+              </span>
+              <span class="small text-muted"><%= pluralize(inst.fetch("population"), "participant") %></span>
+            </div>
+            <div class="reward-scoped-budget-control">
+              <% if preview_locked %>
+                <span class="reward-stat-pill reward-stat-pill--budget"><%= reward_rupees(inst.fetch("budget_rupees")) %></span>
+              <% else %>
+                <span class="reward-split-badge <%= inst["override"] ? "is-fixed" : "is-auto" %>"><%= inst["override"] ? "Fixed" : "Auto" %></span>
+                <div class="input-group input-group-sm reward-alloc-input">
+                  <span class="input-group-text">₹</span>
+                  <%= number_field_tag "reward_campaign[budget_allocations][institutes][#{inst.fetch("institute_id")}]",
+                    inst["override"] ? inst.fetch("budget_rupees") : nil,
+                    min: 1, step: 1, inputmode: "numeric", class: "form-control",
+                    placeholder: inst.fetch("budget_rupees").to_s,
+                    aria: { label: "#{inst.fetch("name")} budget in rupees" },
+                    data: { budget_input: true, allocation_input: true } %>
+                </div>
+              <% end %>
+            </div>
+          </header>
+          <% if inst.fetch("assignments").any? %>
+            <div class="reward-table-wrap">
+              <table class="table table-sm align-middle mb-0 reward-scoped-table">
+                <thead>
+                  <tr>
+                    <th>Assignment / Section</th>
+                    <th>Budget</th>
+                    <th>Participants</th>
+                    <th>Cash winners</th>
+                    <th>Coins</th>
+                    <th>Better Luck</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <% inst.fetch("assignments").each do |asgn| %>
+                    <% a_sum = asgn.fetch("summary") %>
+                    <% sections = asgn["sections"] || [] %>
+                    <tr class="reward-scoped-assignment-row">
+                      <th scope="row">
+                        <span class="reward-scoped-title"><%= asgn.fetch("title") %></span>
+                        <% if sections.any? %>
+                          <span class="reward-scope-chip"><%= pluralize(sections.size, "section") %></span>
+                        <% end %>
+                      </th>
+                      <td>
+                        <% if preview_locked %>
+                          <span class="reward-stat-pill reward-stat-pill--budget"><%= reward_rupees(asgn.fetch("budget_rupees")) %></span>
+                        <% else %>
+                          <div class="d-flex align-items-center gap-2">
+                            <div class="input-group input-group-sm reward-alloc-input">
+                              <span class="input-group-text">₹</span>
+                              <%= number_field_tag "reward_campaign[budget_allocations][assignments][#{asgn.fetch("assignment_id")}]",
+                                asgn["override"] ? asgn.fetch("budget_rupees") : nil,
+                                min: 1, step: 1, inputmode: "numeric", class: "form-control",
+                                placeholder: asgn.fetch("budget_rupees").to_s,
+                                aria: { label: "#{asgn.fetch("title")} budget in rupees" },
+                                data: { budget_input: true, allocation_input: true } %>
+                            </div>
+                            <span class="reward-split-badge <%= asgn["override"] ? "is-fixed" : "is-auto" %>"><%= asgn["override"] ? "Fixed" : "Auto" %></span>
+                          </div>
+                        <% end %>
+                      </td>
+                      <td><strong><%= number_with_delimiter(a_sum.fetch("population")) %></strong></td>
+                      <td><span class="reward-stat-pill reward-stat-pill--cash"><%= number_with_delimiter(a_sum.fetch("cash_winners")) %></span></td>
+                      <td><span class="reward-stat-pill reward-stat-pill--coins"><%= number_with_delimiter(a_sum.fetch("coin_recipients")) %></span></td>
+                      <td><span class="reward-stat-pill reward-stat-pill--muted"><%= number_with_delimiter(a_sum.fetch("better_luck")) %></span></td>
+                    </tr>
+                    <% sections.each do |sec| %>
+                      <% s_sum = sec.fetch("summary") %>
+                      <tr class="reward-scoped-section-row">
+                        <th scope="row" class="reward-scoped-section-cell">
+                          <span class="reward-scoped-branch" aria-hidden="true">&#8627;</span>
+                          <span><%= sec.fetch("name") %></span>
+                        </th>
+                        <td>
+                          <% if preview_locked %>
+                            <span class="reward-stat-pill reward-stat-pill--budget"><%= reward_rupees(sec.fetch("budget_rupees")) %></span>
+                          <% else %>
+                            <div class="d-flex align-items-center gap-2">
+                              <div class="input-group input-group-sm reward-alloc-input">
+                                <span class="input-group-text">₹</span>
+                                <%= number_field_tag "reward_campaign[budget_allocations][sections][#{sec.fetch("key")}]",
+                                  sec["override"] ? sec.fetch("budget_rupees") : nil,
+                                  min: 1, step: 1, inputmode: "numeric", class: "form-control",
+                                  placeholder: sec.fetch("budget_rupees").to_s,
+                                  aria: { label: "#{asgn.fetch("title")} – #{sec.fetch("name")} budget in rupees" },
+                                  data: { budget_input: true, allocation_input: true } %>
+                              </div>
+                              <span class="reward-split-badge <%= sec["override"] ? "is-fixed" : "is-auto" %>"><%= sec["override"] ? "Fixed" : "Auto" %></span>
+                            </div>
+                          <% end %>
+                        </td>
+                        <td><%= number_with_delimiter(s_sum.fetch("population")) %></td>
+                        <td><span class="reward-stat-pill reward-stat-pill--cash"><%= number_with_delimiter(s_sum.fetch("cash_winners")) %></span></td>
+                        <td><span class="reward-stat-pill reward-stat-pill--coins"><%= number_with_delimiter(s_sum.fetch("coin_recipients")) %></span></td>
+                        <td><span class="reward-stat-pill reward-stat-pill--muted"><%= number_with_delimiter(s_sum.fetch("better_luck")) %></span></td>
+                      </tr>
+                    <% end %>
+                  <% end %>
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th scope="row">Institute total</th>
+                    <td><%= reward_rupees(inst.fetch("allocated_rupees")) %></td>
+                    <td><%= number_with_delimiter(inst.fetch("population")) %></td>
+                    <td><%= number_with_delimiter(inst.fetch("cash_winners")) %></td>
+                    <td><%= number_with_delimiter(inst.fetch("coin_recipients")) %></td>
+                    <td><%= number_with_delimiter(inst.fetch("better_luck")) %></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          <% elsif inst["sections"].present? %>
+            <div class="reward-table-wrap">
+              <table class="table table-sm align-middle mb-0 reward-scoped-table">
+                <thead>
+                  <tr>
+                    <th>Section</th>
+                    <th>Budget</th>
+                    <th>Participants</th>
+                    <th>Cash winners</th>
+                    <th>Coins</th>
+                    <th>Better Luck</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <% inst["sections"].each do |sec| %>
+                    <% s_sum = sec.fetch("summary") %>
+                    <tr class="reward-scoped-assignment-row">
+                      <th scope="row"><span class="reward-scoped-title"><%= sec.fetch("name") %></span></th>
+                      <td>
+                        <% if preview_locked %>
+                          <span class="reward-stat-pill reward-stat-pill--budget"><%= reward_rupees(sec.fetch("budget_rupees")) %></span>
+                        <% else %>
+                          <div class="d-flex align-items-center gap-2">
+                            <div class="input-group input-group-sm reward-alloc-input">
+                              <span class="input-group-text">₹</span>
+                              <%= number_field_tag "reward_campaign[budget_allocations][sections][#{sec.fetch("key")}]",
+                                sec["override"] ? sec.fetch("budget_rupees") : nil,
+                                min: 1, step: 1, inputmode: "numeric", class: "form-control",
+                                placeholder: sec.fetch("budget_rupees").to_s,
+                                aria: { label: "#{inst.fetch("name")} – #{sec.fetch("name")} budget in rupees" },
+                                data: { budget_input: true, allocation_input: true } %>
+                            </div>
+                            <span class="reward-split-badge <%= sec["override"] ? "is-fixed" : "is-auto" %>"><%= sec["override"] ? "Fixed" : "Auto" %></span>
+                          </div>
+                        <% end %>
+                      </td>
+                      <td><strong><%= number_with_delimiter(s_sum.fetch("population")) %></strong></td>
+                      <td><span class="reward-stat-pill reward-stat-pill--cash"><%= number_with_delimiter(s_sum.fetch("cash_winners")) %></span></td>
+                      <td><span class="reward-stat-pill reward-stat-pill--coins"><%= number_with_delimiter(s_sum.fetch("coin_recipients")) %></span></td>
+                      <td><span class="reward-stat-pill reward-stat-pill--muted"><%= number_with_delimiter(s_sum.fetch("better_luck")) %></span></td>
+                    </tr>
+                  <% end %>
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th scope="row">Institute total</th>
+                    <td><%= reward_rupees(inst.fetch("allocated_rupees")) %></td>
+                    <td><%= number_with_delimiter(inst.fetch("population")) %></td>
+                    <td><%= number_with_delimiter(inst.fetch("cash_winners")) %></td>
+                    <td><%= number_with_delimiter(inst.fetch("coin_recipients")) %></td>
+                    <td><%= number_with_delimiter(inst.fetch("better_luck")) %></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          <% else %>
+            <div class="reward-scoped-empty-body">
+              <span class="reward-stat-pill reward-stat-pill--cash"><%= number_with_delimiter(inst.fetch("cash_winners")) %> cash winners</span>
+              <span class="reward-stat-pill reward-stat-pill--coins"><%= number_with_delimiter(inst.fetch("coin_recipients")) %> coins</span>
+              <span class="reward-stat-pill reward-stat-pill--muted"><%= number_with_delimiter(inst.fetch("better_luck")) %> Better Luck</span>
+              <span class="small text-muted">Institute-level pool</span>
+            </div>
+          <% end %>
+        </section>
+      <% end %>
+    </div>
+  </div>
+<% elsif summary&.key?("flat_assignments") %>
+  <% rows = summary.fetch("flat_assignments") %>
+  <% total_sections = summary["sections_count"].to_i %>
+  <div class="reward-daily-preview-wrap" data-budget-allocated="<%= summary.fetch("allocated_rupees") if messages.empty? %>">
+    <div class="reward-daily-summary">
+      <div class="reward-daily-summary-stat"><span>Total budget</span><strong><%= reward_rupees(summary.fetch("allocated_rupees")) %></strong></div>
+      <div class="reward-daily-summary-stat"><span>Participants</span><strong><%= number_with_delimiter(summary.fetch("population")) %></strong></div>
+      <div class="reward-daily-summary-stat"><span>Assignments</span><strong><%= rows.size %></strong></div>
+      <% if total_sections.positive? %><div class="reward-daily-summary-stat"><span>Sections</span><strong><%= total_sections %></strong></div><% end %>
+      <div class="reward-daily-summary-stat"><span>Cash winners</span><strong><%= number_with_delimiter(summary.fetch("cash_winners")) %></strong></div>
+      <div class="reward-daily-summary-stat"><span>Coins</span><strong><%= number_with_delimiter(summary.fetch("coin_recipients")) %></strong></div>
+      <div class="reward-daily-summary-stat"><span>Better Luck</span><strong><%= number_with_delimiter(summary.fetch("better_luck")) %></strong></div>
+    </div>
+    <% unless preview_locked %>
+      <p class="small text-muted mb-0">Splitting directly across all assignments (independent of institute). Edit any amount to fix it; clear to return to Auto.</p>
+    <% end %>
+    <div class="reward-scoped-card">
+      <div class="reward-table-wrap">
+        <table class="table table-sm align-middle mb-0 reward-scoped-table">
+          <thead>
+            <tr>
+              <th>Assignment / Section</th>
+              <th>Budget</th>
+              <th>Participants</th>
+              <th>Cash winners</th>
+              <th>Coins</th>
+              <th>Better Luck</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% rows.each do |asgn| %>
+              <% a_sum = asgn.fetch("summary") %>
+              <% sections = asgn["sections"] || [] %>
+              <tr class="reward-scoped-assignment-row">
+                <th scope="row">
+                  <span class="reward-scoped-title"><%= asgn.fetch("title") %></span>
+                  <span class="reward-scope-chip"><%= asgn["institute_name"] %></span>
+                </th>
+                <td>
+                  <% if preview_locked %>
+                    <span class="reward-stat-pill reward-stat-pill--budget"><%= reward_rupees(asgn.fetch("budget_rupees")) %></span>
+                  <% else %>
+                    <div class="d-flex align-items-center gap-2">
+                      <div class="input-group input-group-sm reward-alloc-input">
+                        <span class="input-group-text">₹</span>
+                        <%= number_field_tag "reward_campaign[budget_allocations][assignments][#{asgn.fetch("assignment_id")}]",
+                          asgn["override"] ? asgn.fetch("budget_rupees") : nil,
+                          min: 1, step: 1, inputmode: "numeric", class: "form-control",
+                          placeholder: asgn.fetch("budget_rupees").to_s,
+                          aria: { label: "#{asgn.fetch("title")} budget in rupees" },
+                          data: { budget_input: true, allocation_input: true } %>
+                      </div>
+                      <span class="reward-split-badge <%= asgn["override"] ? "is-fixed" : "is-auto" %>"><%= asgn["override"] ? "Fixed" : "Auto" %></span>
+                    </div>
+                  <% end %>
+                </td>
+                <td><strong><%= number_with_delimiter(a_sum.fetch("population")) %></strong></td>
+                <td><span class="reward-stat-pill reward-stat-pill--cash"><%= number_with_delimiter(a_sum.fetch("cash_winners")) %></span></td>
+                <td><span class="reward-stat-pill reward-stat-pill--coins"><%= number_with_delimiter(a_sum.fetch("coin_recipients")) %></span></td>
+                <td><span class="reward-stat-pill reward-stat-pill--muted"><%= number_with_delimiter(a_sum.fetch("better_luck")) %></span></td>
+              </tr>
+              <% sections.each do |sec| %>
+                <% s_sum = sec.fetch("summary") %>
+                <tr class="reward-scoped-section-row">
+                  <th scope="row" class="reward-scoped-section-cell"><span class="reward-scoped-branch" aria-hidden="true">&#8627;</span><span><%= sec.fetch("name") %></span></th>
+                  <td>
+                    <% if preview_locked %>
+                      <span class="reward-stat-pill reward-stat-pill--budget"><%= reward_rupees(sec.fetch("budget_rupees")) %></span>
+                    <% else %>
+                      <div class="d-flex align-items-center gap-2">
+                        <div class="input-group input-group-sm reward-alloc-input">
+                          <span class="input-group-text">₹</span>
+                          <%= number_field_tag "reward_campaign[budget_allocations][sections][#{sec.fetch("key")}]",
+                            sec["override"] ? sec.fetch("budget_rupees") : nil,
+                            min: 1, step: 1, inputmode: "numeric", class: "form-control",
+                            placeholder: sec.fetch("budget_rupees").to_s,
+                            aria: { label: "#{asgn.fetch("title")} – #{sec.fetch("name")} budget in rupees" },
+                            data: { budget_input: true, allocation_input: true } %>
+                        </div>
+                        <span class="reward-split-badge <%= sec["override"] ? "is-fixed" : "is-auto" %>"><%= sec["override"] ? "Fixed" : "Auto" %></span>
+                      </div>
+                    <% end %>
+                  </td>
+                  <td><%= number_with_delimiter(s_sum.fetch("population")) %></td>
+                  <td><span class="reward-stat-pill reward-stat-pill--cash"><%= number_with_delimiter(s_sum.fetch("cash_winners")) %></span></td>
+                  <td><span class="reward-stat-pill reward-stat-pill--coins"><%= number_with_delimiter(s_sum.fetch("coin_recipients")) %></span></td>
+                  <td><span class="reward-stat-pill reward-stat-pill--muted"><%= number_with_delimiter(s_sum.fetch("better_luck")) %></span></td>
+                </tr>
+              <% end %>
+            <% end %>
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row">Total</th>
+              <td><%= reward_rupees(summary.fetch("allocated_rupees")) %></td>
+              <td><%= number_with_delimiter(summary.fetch("population")) %></td>
+              <td><%= number_with_delimiter(summary.fetch("cash_winners")) %></td>
+              <td><%= number_with_delimiter(summary.fetch("coin_recipients")) %></td>
+              <td><%= number_with_delimiter(summary.fetch("better_luck")) %></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+  </div>
+<% elsif summary&.key?("flat_sections") %>
+  <% rows = summary.fetch("flat_sections") %>
+  <div class="reward-daily-preview-wrap" data-budget-allocated="<%= summary.fetch("allocated_rupees") if messages.empty? %>">
+    <div class="reward-daily-summary">
+      <div class="reward-daily-summary-stat"><span>Total budget</span><strong><%= reward_rupees(summary.fetch("allocated_rupees")) %></strong></div>
+      <div class="reward-daily-summary-stat"><span>Participants</span><strong><%= number_with_delimiter(summary.fetch("population")) %></strong></div>
+      <div class="reward-daily-summary-stat"><span>Sections</span><strong><%= rows.size %></strong></div>
+      <div class="reward-daily-summary-stat"><span>Cash winners</span><strong><%= number_with_delimiter(summary.fetch("cash_winners")) %></strong></div>
+      <div class="reward-daily-summary-stat"><span>Coins</span><strong><%= number_with_delimiter(summary.fetch("coin_recipients")) %></strong></div>
+      <div class="reward-daily-summary-stat"><span>Better Luck</span><strong><%= number_with_delimiter(summary.fetch("better_luck")) %></strong></div>
+    </div>
+    <% unless preview_locked %>
+      <p class="small text-muted mb-0">Splitting directly across all sections (independent of institute and assignment). Edit any amount to fix it; clear to return to Auto.</p>
+    <% end %>
+    <div class="reward-scoped-card">
+      <div class="reward-table-wrap">
+        <table class="table table-sm align-middle mb-0 reward-scoped-table">
+          <thead>
+            <tr>
+              <th>Section</th>
+              <th>Budget</th>
+              <th>Participants</th>
+              <th>Cash winners</th>
+              <th>Coins</th>
+              <th>Better Luck</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% rows.each do |sec| %>
+              <% s_sum = sec.fetch("summary") %>
+              <tr class="reward-scoped-assignment-row">
+                <th scope="row">
+                  <span class="reward-scoped-title"><%= sec.fetch("name") %></span>
+                  <span class="reward-scope-chip"><%= sec["institute_name"] %></span>
+                </th>
+                <td>
+                  <% if preview_locked %>
+                    <span class="reward-stat-pill reward-stat-pill--budget"><%= reward_rupees(sec.fetch("budget_rupees")) %></span>
+                  <% else %>
+                    <div class="d-flex align-items-center gap-2">
+                      <div class="input-group input-group-sm reward-alloc-input">
+                        <span class="input-group-text">₹</span>
+                        <%= number_field_tag "reward_campaign[budget_allocations][sections][#{sec.fetch("key")}]",
+                          sec["override"] ? sec.fetch("budget_rupees") : nil,
+                          min: 1, step: 1, inputmode: "numeric", class: "form-control",
+                          placeholder: sec.fetch("budget_rupees").to_s,
+                          aria: { label: "#{sec.fetch("name")} budget in rupees" },
+                          data: { budget_input: true, allocation_input: true } %>
+                      </div>
+                      <span class="reward-split-badge <%= sec["override"] ? "is-fixed" : "is-auto" %>"><%= sec["override"] ? "Fixed" : "Auto" %></span>
+                    </div>
+                  <% end %>
+                </td>
+                <td><strong><%= number_with_delimiter(s_sum.fetch("population")) %></strong></td>
+                <td><span class="reward-stat-pill reward-stat-pill--cash"><%= number_with_delimiter(s_sum.fetch("cash_winners")) %></span></td>
+                <td><span class="reward-stat-pill reward-stat-pill--coins"><%= number_with_delimiter(s_sum.fetch("coin_recipients")) %></span></td>
+                <td><span class="reward-stat-pill reward-stat-pill--muted"><%= number_with_delimiter(s_sum.fetch("better_luck")) %></span></td>
+              </tr>
+            <% end %>
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row">Total</th>
+              <td><%= reward_rupees(summary.fetch("allocated_rupees")) %></td>
+              <td><%= number_with_delimiter(summary.fetch("population")) %></td>
+              <td><%= number_with_delimiter(summary.fetch("cash_winners")) %></td>
+              <td><%= number_with_delimiter(summary.fetch("coin_recipients")) %></td>
+              <td><%= number_with_delimiter(summary.fetch("better_luck")) %></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+  </div>
+<% elsif summary %>
+  <% population = summary.fetch("population") %>
+  <% breakdown = { "Cash winners" => summary.fetch("cash_winners"), "Coin winners" => summary.fetch("coin_recipients"), "Better Luck" => summary.fetch("better_luck") } %>
+  <div class="reward-budget-preview" data-budget-allocated="<%= summary.fetch("allocated_rupees") if messages.empty? %>">
+    <div class="reward-budget-overview">
+      <% if model_preview && messages.empty? %>
+        <div class="reward-model-budget-total">
+          <span>Total cash</span><strong><%= reward_rupees(summary.fetch("allocated_rupees")) %></strong>
+        </div>
+      <% end %>
+      <p class="small mb-2"><strong><%= number_with_delimiter(population) %> participants</strong> · One outcome per person</p>
+      <div class="reward-budget-distribution" aria-hidden="true">
+        <% breakdown.each_value do |count| %><span style="flex-grow: <%= count %>"></span><% end %>
+      </div>
+      <dl class="reward-budget-legend">
+        <% breakdown.each do |label, count| %>
+          <div>
+            <dt><%= label %></dt>
+            <dd><%= number_with_delimiter(count) %>
+              <small><%= number_to_percentage(100.0 * count / population, precision: 2, strip_insignificant_zeros: true) %></small>
+            </dd>
+          </div>
+        <% end %>
+      </dl>
+    </div>
+    <% unawarded = summary.fetch("eligible_count") - summary.fetch("cash_winners") %>
+    <% if unawarded.positive? %>
+      <p class="small mb-3">The cash tiers awarded prizes to <strong><%= number_with_delimiter(summary.fetch("cash_winners")) %> of <%= number_with_delimiter(summary.fetch("eligible_count")) %></strong>
+        people in the cash pool. The remaining <%= number_with_delimiter(unawarded) %> received Better Luck.</p>
+    <% end %>
+    <% if summary.fetch("coin_recipients").positive? %>
+      <p class="small mb-3"><strong><%= number_with_delimiter(summary.fetch("total_coins")) %> coins total</strong>
+        · <%= pluralize(summary.fetch("coin_recipients"), "winner") %> × <%= pluralize(summary.fetch("coin_amount"), "coin") %> each</p>
+    <% end %>
+    <div class="reward-table-wrap" role="region" tabindex="0" aria-label="Cash tier payouts">
+      <table class="table table-sm align-middle mb-0 reward-budget-table">
+        <thead><tr><th scope="col">Cash tier</th><th scope="col">Winners</th><th scope="col">Allocation</th><th scope="col">Payout breakdown</th></tr></thead>
+        <tbody>
+          <% summary.fetch("tiers").each do |tier| %>
+            <% winners = tier.fetch("winners") %>
+            <% bonus = tier["extra_winners"].to_i %>
+            <tr>
+              <th scope="row"><%= tier.fetch("category") %></th>
+              <td><%= number_with_delimiter(winners) %></td>
+              <td><%= reward_rupees(tier["allocation"].to_i) %></td>
+              <td>
+                <% if winners.positive? %>
+                  <%= number_with_delimiter(winners - bonus) %> × <%= reward_rupees(tier.fetch("payout")) %>
+                  <% if bonus.positive? %>
+                    <br><%= number_with_delimiter(bonus) %> × <%= reward_rupees(tier.fetch("payout") + 1) %>
+                  <% end %>
+                <% else %>
+                  <span class="text-muted">—</span>
+                <% end %>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+        <% if messages.empty? && !model_preview %>
+          <tfoot><tr><th scope="row">Total cash</th><td><%= number_with_delimiter(summary.fetch("cash_winners")) %></td>
+            <td colspan="2"><%= reward_rupees(summary.fetch("allocated_rupees")) %></td></tr></tfoot>
+        <% end %>
+      </table>
+    </div>
+    <% if summary.fetch("cash_winners").positive? && summary.fetch("tiers").any? { |tier| tier.fetch("winners").zero? } %>
+      <p class="small text-muted mt-2 mb-0">Cash for tiers with zero winners is shared across the tiers with winners.</p>
+    <% end %>
+  </div>
+<% elsif messages.empty? %>
+  <p class="reward-budget-preview-empty text-muted small mb-0"><%= local_assigns.fetch(:empty_message, "Enter a model budget and participant count to see the distribution.") %></p>
+<% end %>

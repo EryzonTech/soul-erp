@@ -15,8 +15,10 @@
         <%= link_to participant_portal_assignments_path, class: "btn-back", title: "Back to Assignments" do %>
           <i class="bi bi-arrow-left"></i>
         <% end %>
-        <%= link_to new_participant_portal_question_path, class: "btn-create" do %>
-          <i class="bi bi-plus-lg me-1"></i> New Question
+        <% unless supporting_participant? %>
+          <%= link_to new_participant_portal_question_path, class: "btn-create" do %>
+            <i class="bi bi-plus-lg me-1"></i> New Question
+          <% end %>
         <% end %>
       </div>
     </div>
@@ -202,17 +204,19 @@
                           class: "btn action-btn btn-view", title: "View Question" do %>
                         <i class="bi bi-eye"></i>
                       <% end %>
-                      <%= link_to edit_participant_portal_question_path(question), 
-                          class: "btn action-btn btn-edit", title: "Edit Question" do %>
-                        <i class="bi bi-pencil"></i>
-                      <% end %>
-                      <%= button_to participant_portal_question_path(question),
-                          method: :delete,
-                          form: { style: 'display: inline-block', data: { turbo: false } },
-                          class: "btn action-btn btn-delete",
-                          title: "Delete Question",
-                          data: { turbo_confirm: "Are you sure you want to delete question '#{question.title}'?" } do %>
-                        <i class="bi bi-trash"></i>
+                      <% unless supporting_participant? %>
+                        <%= link_to edit_participant_portal_question_path(question),
+                            class: "btn action-btn btn-edit", title: "Edit Question" do %>
+                          <i class="bi bi-pencil"></i>
+                        <% end %>
+                        <%= button_to participant_portal_question_path(question),
+                            method: :delete,
+                            form: { style: 'display: inline-block', data: { turbo: false } },
+                            class: "btn action-btn btn-delete",
+                            title: "Delete Question",
+                            data: { turbo_confirm: "Are you sure you want to delete question '#{question.title}'?" } do %>
+                          <i class="bi bi-trash"></i>
+                        <% end %>
                       <% end %>
                     </div>
                   </td>
@@ -236,7 +240,7 @@
           </p>
           <% if params[:search].present? || params[:question_type].present? %>
             <%= link_to "Clear Filters", participant_portal_questions_path, class: "btn btn-outline-primary" %>
-          <% else %>
+          <% elsif !supporting_participant? %>
             <%= link_to new_participant_portal_question_path, class: "btn btn-primary px-4 py-2 rounded-3 shadow-sm" do %>
               <i class="bi bi-plus-lg me-1"></i> Create Your First Question
             <% end %>

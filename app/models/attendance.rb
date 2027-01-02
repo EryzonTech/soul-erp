@@ -18,6 +18,7 @@ class Attendance < ApplicationRecord
   scope :absent_statuses, -> { where(status: [ :absent ]) }
 
   validate :date_within_program_range
+  after_save :capture_reward_attendance, if: :became_present_for_rewards?
 
   # Calculate attendance percentage for a participant in a program
   def self.attendance_percentage(training_program_id, participant_id)
@@ -32,6 +33,15 @@ class Attendance < ApplicationRecord
   end
 
   private
+
+  def became_present_for_rewards?
+    (present? || late?) &&
+      (previously_new_record? || (saved_change_to_status? && !%w[present late].include?(status_before_last_save)))
+  end
+
+  def capture_reward_attendance
+    Rewards::CaptureEvent.attendance(self)
+  end
 
   def date_within_program_range
     return if date.blank? || training_program.nil?

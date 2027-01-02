@@ -75,10 +75,10 @@
           <% end %>
         </div>
 
-        <% unless @already_submitted %>
-          <%= link_to take_assignment_participant_portal_assignment_path(@assignment, date: @selected_date),
+        <% unless @already_submitted || supporting_participant? %>
+          <%= button_to start_participant_portal_assignment_path(@assignment, date: @selected_date),
               class: "btn-start",
-              data: { turbo_frame: "_top" } do %>
+              form: { data: { turbo_frame: "_top" } } do %>
             <i class="bi bi-play-fill me-1"></i>Take Missed for <%= @selected_date.strftime("%b %d") %>
           <% end %>
         <% end %>
@@ -137,9 +137,7 @@
                     </div>
                   </div>
 
-                  <% if question.description.present? %>
-                    <p class="text-muted small mb-2"><%= question.description %></p>
-                  <% end %>
+                  <%= question_instructions(question) %>
 
                   <!-- Question Options (Read-only) -->
                   <% if question.options.present? %>

@@ -1,0 +1,7 @@
+<% if messages.present? %>
+  <div class="alert alert-danger" role="alert">
+    <ul class="mb-0">
+      <% messages.each do |message| %><li><%= message %></li><% end %>
+    </ul>
+  </div>
+<% end %>

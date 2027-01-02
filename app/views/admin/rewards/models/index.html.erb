@@ -1,0 +1,97 @@
+<%= render layout: "rewards/page", locals: { title: "Reward models",
+  description: "Choose how campaigns award cash, coins, and Better Luck cards.",
+  admin_navigation: true, action_path: new_admin_rewards_model_path, action_label: "New reward model" } do %>
+  <% if @templates_missing %>
+    <section class="reward-model-presets mb-3" aria-labelledby="reward-template-heading">
+      <span class="reward-admin-icon" aria-hidden="true"><i class="bi bi-sliders"></i></span>
+      <div>
+        <h2 id="reward-template-heading" class="h6 mb-1">BeYa cash models A–G</h2>
+        <p class="small mb-0">Start with seven editable presets and edit each model to set its budget per campaign.</p>
+      </div>
+      <%= button_to "Install A–G templates", install_templates_admin_rewards_models_path, class: "btn reward-admin-button" %>
+    </section>
+  <% end %>
+  <% if @models.empty? %>
+    <section class="reward-panel">
+      <%= render "rewards/empty_state", icon: "bi-sliders", title: "No reward models yet",
+        description: "Create a reward model to use in your campaigns." %>
+    </section>
+  <% else %>
+    <section class="reward-panel reward-admin-library" aria-label="Reward model library">
+      <div class="reward-table-scroll">
+        <table class="reward-admin-list">
+          <thead>
+            <tr>
+              <th scope="col">Model</th>
+              <th scope="col" class="text-end">Budget</th>
+              <th scope="col">Status</th>
+              <th scope="col" class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% @models.each do |model| %>
+              <% version = @versions[model.id] %>
+              <% budget = version&.budget_rupees %>
+              <tr>
+                <th scope="row">
+                  <div class="reward-admin-list-item">
+                    <span class="reward-admin-icon" aria-hidden="true">
+                      <i class="bi bi-wallet2"></i>
+                    </span>
+                    <div class="reward-admin-identity">
+                      <%= link_to model.name, edit_admin_rewards_model_path(model), class: "reward-admin-name" %>
+                      <div class="reward-admin-meta">
+                        <% if version&.description.present? %>
+                          <span><%= truncate(version.description, length: 70) %></span>
+                        <% else %>
+                          <span>Model budget</span>
+                        <% end %>
+                      </div>
+                    </div>
+                  </div>
+                </th>
+                <td class="text-end reward-col-budget">
+                  <% if budget.present? %>
+                    <%= reward_rupees(budget) %>
+                  <% else %>
+                    <span class="reward-col-budget-empty">Not set</span>
+                  <% end %>
+                </td>
+                <td>
+                  <%= reward_status_badge(model.status) %>
+                </td>
+                <td class="reward-col-actions">
+                  <div class="reward-admin-row-actions">
+                    <%= button_to duplicate_admin_rewards_model_path(model), class: "btn reward-admin-icon-button",
+                      aria: { label: "Duplicate #{model.name}" }, title: "Duplicate #{model.name}" do %>
+                      <i class="bi bi-copy" aria-hidden="true"></i>
+                    <% end %>
+                    <% if @deletable_model_ids.include?(model.id) %>
+                      <%= button_to admin_rewards_model_path(model), method: :delete,
+                        class: "btn reward-admin-icon-button text-danger",
+                        aria: { label: "Delete #{model.name}" }, title: "Delete #{model.name}",
+                        data: { turbo_confirm: "Delete reward model \"#{model.name}\"? This cannot be undone." } do %>
+                        <i class="bi bi-trash" aria-hidden="true"></i>
+                      <% end %>
+                    <% else %>
+                      <button type="button" class="btn reward-admin-icon-button text-muted" disabled
+                        aria-label="Cannot delete <%= model.name %> (in use)"
+                        title="In use by a campaign or issued card — set status to Inactive instead">
+                        <i class="bi bi-trash" aria-hidden="true"></i>
+                      </button>
+                    <% end %>
+                    <%= link_to edit_admin_rewards_model_path(model), class: "btn reward-admin-button reward-admin-edit",
+                      aria: { label: "Edit #{model.name}" } do %>
+                      Edit<i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    <% end %>
+                  </div>
+                </td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+      <% if @models.total_pages > 1 %><div class="reward-panel-body"><%= paginate @models %></div><% end %>
+    </section>
+  <% end %>
+<% end %>

@@ -1,0 +1,95 @@
+<%= render layout: "rewards/page", locals: { title: "Cash payouts", admin_navigation: true,
+  description: "Reserve a participant’s balance, make the UPI transfer, then record the payment here." } do %>
+  <div class="reward-flow">
+    <%= render "toolbar" %>
+
+    <% open_total = @open_payouts.sum(&:amount) %>
+    <% eligible_total = @eligible.sum(&:cash_balance) %>
+    <% paid_count = @history.count { |p| p.status == "paid" } %>
+    <section class="reward-kpi-grid" aria-label="Payout summary">
+      <div class="reward-kpi-card reward-kpi-amber">
+        <span class="reward-kpi-icon" aria-hidden="true"><i class="bi bi-hourglass-split"></i></span>
+        <div>
+          <span class="reward-kpi-label">Open payouts</span>
+          <strong class="reward-kpi-value"><%= @open_payouts.size %> <span class="reward-kpi-sub"><%= reward_amount(open_total, "money") %></span></strong>
+        </div>
+      </div>
+      <div class="reward-kpi-card reward-kpi-sky">
+        <span class="reward-kpi-icon" aria-hidden="true"><i class="bi bi-wallet2"></i></span>
+        <div>
+          <span class="reward-kpi-label">Eligible wallets</span>
+          <strong class="reward-kpi-value"><%= @eligible.size %> <span class="reward-kpi-sub"><%= reward_amount(eligible_total, "money") %></span></strong>
+        </div>
+      </div>
+      <div class="reward-kpi-card reward-kpi-emerald">
+        <span class="reward-kpi-icon" aria-hidden="true"><i class="bi bi-check-circle-fill"></i></span>
+        <div>
+          <span class="reward-kpi-label">Paid (on page)</span>
+          <strong class="reward-kpi-value"><%= paid_count %></strong>
+        </div>
+      </div>
+      <div class="reward-kpi-card reward-kpi-indigo">
+        <span class="reward-kpi-icon" aria-hidden="true"><i class="bi bi-sliders"></i></span>
+        <div>
+          <span class="reward-kpi-label">Minimum payout</span>
+          <strong class="reward-kpi-value"><%= reward_amount(@threshold, "money") %></strong>
+        </div>
+      </div>
+    </section>
+
+    <div class="reward-payout-columns">
+      <% unless %w[paid cancelled].include?(@filters[:status]) %>
+        <section class="reward-panel reward-section-amber" aria-labelledby="reward-payout-queue">
+          <header class="reward-panel-heading">
+            <div class="d-flex align-items-center gap-2">
+              <span class="reward-section-icon reward-kpi-amber" aria-hidden="true"><i class="bi bi-wallet2"></i></span>
+              <h2 id="reward-payout-queue" class="h5 fw-semibold mb-0">Needs action</h2>
+            </div>
+            <span class="reward-activity-chip"><%= pluralize(@open_payouts.size + @eligible.size, "item") %></span>
+          </header>
+          <% if @open_payouts.any? %>
+            <%= render partial: "payout", collection: @open_payouts %>
+            <% if @open_payouts.total_pages > 1 %><div class="reward-pagination"><%= paginate @open_payouts, param_name: :open_page %></div><% end %>
+          <% end %>
+          <% @eligible.each do |wallet| %>
+            <article class="reward-payout-card reward-payout-eligible" data-payout-status="eligible">
+              <div class="d-flex align-items-center gap-2">
+                <span class="reward-payout-avatar reward-avatar-sky" aria-hidden="true"><%= wallet.participant_name.to_s.first&.upcase || "?" %></span>
+                <div>
+                  <h3 class="h6 fw-semibold mb-1"><%= wallet.participant_name %></h3>
+                  <p class="small text-muted mb-0"><%= wallet.institute_name %></p>
+                </div>
+              </div>
+              <div class="reward-actions">
+                <strong class="reward-payout-amount-pill reward-pill-sky"><%= reward_amount(wallet.cash_balance, "money") %></strong>
+                <%= button_to "Reserve balance", admin_rewards_payouts_path, params: { wallet_id: wallet.id }, class: "btn btn-sm btn-primary rounded-3" %>
+              </div>
+            </article>
+          <% end %>
+          <% if @eligible.total_pages > 1 %><div class="reward-pagination"><%= paginate @eligible, param_name: :eligible_page %></div><% end %>
+          <% if @open_payouts.empty? && @eligible.empty? %>
+            <%= render "rewards/empty_state", icon: "bi-wallet2", title: "No payouts need action" %>
+          <% end %>
+        </section>
+      <% end %>
+
+      <% unless %w[eligible pending on_hold].include?(@filters[:status]) %>
+        <section class="reward-panel reward-section-emerald" aria-labelledby="reward-payout-history">
+          <header class="reward-panel-heading">
+            <div class="d-flex align-items-center gap-2">
+              <span class="reward-section-icon reward-kpi-emerald" aria-hidden="true"><i class="bi bi-receipt"></i></span>
+              <h2 id="reward-payout-history" class="h5 fw-semibold mb-0">Payment history</h2>
+            </div>
+            <span class="reward-activity-chip"><%= pluralize(@history.size, "record") %></span>
+          </header>
+          <% if @history.any? %>
+            <%= render partial: "payout", collection: @history %>
+            <% if @history.total_pages > 1 %><div class="reward-pagination"><%= paginate @history, param_name: :payout_page %></div><% end %>
+          <% else %>
+            <%= render "rewards/empty_state", icon: "bi-receipt", title: "No completed or cancelled payouts match these filters" %>
+          <% end %>
+        </section>
+      <% end %>
+    </div>
+  </div>
+<% end %>

@@ -1,0 +1,62 @@
+<% question = form.object %>
+<% source = @master_source || question %>
+<%= stylesheet_link_tag "quill.snow", "instruction_editor" %>
+<div class="mb-4 instruction-editor" data-controller="instruction-editor"
+     data-instruction-editor-upload-value="<%= public_send("#{portal}_instruction_images_path") %>"
+     data-instruction-editor-audio-upload-value="<%= public_send("#{portal}_instruction_audios_path") %>"
+     data-instruction-editor-preview-value="<%= public_send("preview_#{portal}_instruction_images_path") %>"
+     data-instruction-editor-source-value="<%= source.id %>"
+     data-action="turbo:before-cache@document->instruction-editor#reset">
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+    <label class="form-label fw-semibold mb-0" id="instruction-label" for="question_description">Description / Instructions (Optional)</label>
+    <button type="button" class="btn btn-sm btn-outline-primary" data-instruction-editor-target="toggle"
+            data-action="instruction-editor#preview" hidden>Participant preview</button>
+  </div>
+  <%= form.text_area :description, rows: 3, class: "form-control", data: { instruction_editor_target: "fallback" },
+        readonly: question.instructions_delta.present?, placeholder: "Add instructions or paste a YouTube link..." %>
+  <%= form.hidden_field :instructions_json, value: QuestionInstructions.for(question).delta.to_json,
+        data: { instruction_editor_target: "field" }, disabled: true %>
+  <div data-instruction-editor-target="workspace" hidden>
+    <div data-instruction-editor-target="editor"></div>
+    <div class="d-flex flex-wrap gap-2 align-items-center mt-2">
+      <button type="button" class="btn btn-light border btn-sm" data-action="instruction-editor#link">Insert link or YouTube video</button>
+      <button type="button" class="btn btn-light border btn-sm" data-action="instruction-editor#choose">Insert image</button>
+      <button type="button" class="btn btn-light border btn-sm" data-action="instruction-editor#chooseAudio">Upload audio</button>
+      <button type="button" class="btn btn-light border btn-sm" data-action="instruction-editor#toggleRecord">Record audio</button>
+      <input type="file" accept="image/jpeg,image/png,image/webp" hidden data-instruction-editor-target="file"
+             data-action="change->instruction-editor#selectFile">
+      <input type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.webm" hidden data-instruction-editor-target="audioFile"
+             data-action="change->instruction-editor#selectAudioFile">
+    </div>
+    <div class="small text-muted mt-1">
+      Images: JPEG, PNG, WebP (max 5 MB) · Audio: MP3, WAV, M4A, OGG, WebM (max 15 MB or 5 min recording)
+    </div>
+    <div class="mt-2 p-2 border rounded-3 bg-light" data-instruction-editor-target="recorder" hidden>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <span class="instruction-record-dot" data-instruction-editor-target="recordDot" aria-hidden="true"></span>
+        <span class="small fw-semibold" data-instruction-editor-target="recordState">Recording…</span>
+        <span class="small text-muted font-monospace" data-instruction-editor-target="recordTimer">00:00 / 05:00</span>
+        <button type="button" class="btn btn-danger btn-sm" data-instruction-editor-target="stopRecordBtn"
+                data-action="instruction-editor#stopRecording">Stop</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-instruction-editor-target="reRecordBtn"
+                data-action="instruction-editor#startRecording" hidden>Re-record</button>
+        <button type="button" class="btn btn-primary btn-sm" data-instruction-editor-target="insertRecordBtn"
+                data-action="instruction-editor#insertRecording" hidden>Insert audio</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm"
+                data-action="instruction-editor#cancelRecording">Cancel</button>
+      </div>
+      <audio controls preload="metadata" class="mt-2 w-100" data-instruction-editor-target="recordPreview" hidden></audio>
+    </div>
+    <div class="mt-2" data-instruction-editor-target="panel" hidden>
+      <label class="form-label small" for="instruction-detail" data-instruction-editor-target="prompt"></label>
+      <div class="d-flex gap-2 flex-wrap">
+        <input id="instruction-detail" class="form-control flex-fill" data-instruction-editor-target="detail"
+               data-action="keydown.enter->instruction-editor#insert:prevent keydown.esc->instruction-editor#cancel:prevent">
+        <button type="button" class="btn btn-primary btn-sm" data-action="instruction-editor#insert">Insert</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-action="instruction-editor#cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+  <div class="border rounded-3 p-3" data-instruction-editor-target="preview" hidden></div>
+  <div class="form-text" role="status" aria-live="polite" data-instruction-editor-target="status"></div>
+</div>

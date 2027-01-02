@@ -1,319 +1,176 @@
-<style>
-    .questions-header {
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-      border-radius: 16px 16px 0 0;
-      padding: 2rem;
-      color: white;
-      box-shadow: 0 4px 6px rgba(102, 126, 234, 0.1);
-    }
-    .questions-header h4 {
-      font-weight: 600;
-      margin: 0;
-      font-size: 1.75rem;
-    }
-    .questions-header .subtitle {
-      opacity: 0.9;
-      font-size: 0.95rem;
-      margin-top: 0.25rem;
-    }
-    .btn-back {
-      background: rgba(255, 255, 255, 0.2);
-      border: 1px solid rgba(255, 255, 255, 0.3);
-      color: white;
-      backdrop-filter: blur(10px);
-      font-weight: 500;
-      padding: 0.625rem 1.5rem;
-      border-radius: 10px;
-      transition: all 0.3s ease;
-    }
-    .btn-back:hover {
-      background: rgba(255, 255, 255, 0.3);
-      border-color: rgba(255, 255, 255, 0.5);
-      transform: translateY(-2px);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-      color: white;
-    }
-    .filter-section {
-      background: linear-gradient(135deg, rgba(102, 126, 234, 0.05) 0%, rgba(118, 75, 162, 0.05) 100%);
-      border: 2px solid rgba(102, 126, 234, 0.15);
-      border-radius: 12px;
-      padding: 1.5rem;
-      margin: 1.5rem;
-      display: flex;
-      align-items: center;
-      gap: 1rem;
-    }
-    .filter-section label {
-      font-weight: 600;
-      color: #495057;
-      font-size: 0.9rem;
-      margin: 0;
-    }
-    .filter-section .form-select {
-      border: 2px solid #e9ecef;
-      border-radius: 8px;
-      padding: 0.5rem 1rem;
-      font-size: 0.9rem;
-      transition: all 0.3s ease;
-    }
-    .filter-section .form-select:focus {
-      border-color: #667eea;
-      box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.15);
-    }
-    .btn-clear-filter {
-      background: white;
-      border: 2px solid #e9ecef;
-      color: #6c757d;
-      padding: 0.5rem 1.25rem;
-      border-radius: 8px;
-      font-weight: 500;
-      font-size: 0.875rem;
-      transition: all 0.3s ease;
-    }
-    .btn-clear-filter:hover {
-      border-color: #667eea;
-      color: #667eea;
-      background: rgba(102, 126, 234, 0.05);
-    }
-    .questions-card {
-      border: none;
-      border-radius: 16px;
-      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
-      overflow: hidden;
-    }
-    .questions-table {
-      margin: 0;
-    }
-    .questions-table thead th {
-      background: #f8f9fa;
-      border: none;
-      color: #495057;
-      font-weight: 600;
-      text-transform: uppercase;
-      font-size: 0.75rem;
-      letter-spacing: 0.5px;
-      padding: 1rem 1.25rem;
-    }
-    .questions-table tbody td {
-      padding: 1.25rem;
-      vertical-align: middle;
-      border-bottom: 1px solid #f0f0f0;
-    }
-    .questions-table tbody tr {
-      transition: all 0.2s ease;
-    }
-    .questions-table tbody tr:hover {
-      background: linear-gradient(90deg, rgba(102, 126, 234, 0.03) 0%, rgba(118, 75, 162, 0.03) 100%);
-      transform: scale(1.005);
-    }
-    .question-title {
-      font-weight: 600;
-      color: #2c3e50;
-      font-size: 0.95rem;
-    }
-    .question-type-badge {
-      padding: 0.4rem 0.875rem;
-      border-radius: 20px;
-      font-weight: 500;
-      font-size: 0.8rem;
-      letter-spacing: 0.3px;
-      white-space: nowrap;
-      background: linear-gradient(135deg, rgba(102, 126, 234, 0.1) 0%, rgba(118, 75, 162, 0.1) 100%);
-      color: #667eea;
-      border: 2px solid rgba(102, 126, 234, 0.2);
-    }
-    .institute-name {
-      color: #6c757d;
-      font-size: 0.9rem;
-    }
-    .created-time {
-      color: #95a5a6;
-      font-size: 0.85rem;
-    }
+<%
+  questions_count = @questions.size
+  institutes_count = @questions.map(&:institute_id).compact.uniq.size
+  types_count = @questions.map(&:question_type).compact.uniq.size
+%>
 
-    /* Mobile Responsive Styles */
-    @media (max-width: 768px) {
-      .questions-header {
-        padding: 1.25rem;
-        border-radius: 12px 12px 0 0;
-      }
-      
-      .questions-header h4 {
-        font-size: 1.25rem;
-        margin-bottom: 0.5rem;
-      }
-      
-      .questions-header .subtitle {
-        font-size: 0.85rem;
-        margin-bottom: 1rem;
-      }
-      
-      .questions-header > div {
-        flex-direction: column;
-        align-items: flex-start !important;
-      }
-      
-      .btn-back {
-        width: 100%;
-        justify-content: center;
-        padding: 0.75rem 1rem;
-        margin-top: 0.75rem;
-      }
-      
-      .filter-section {
-        flex-direction: column;
-        align-items: stretch;
-        margin: 1rem;
-        padding: 1rem;
-      }
-      
-      .filter-section .form-select {
-        width: 100%;
-      }
-      
-      .btn-clear-filter {
-        width: 100%;
-        margin-top: 0.5rem;
-      }
-      
-      /* Card view for mobile */
-      .questions-table thead {
-        display: none;
-      }
-      
-      .questions-table tbody tr {
-        display: block;
-        margin-bottom: 1rem;
-        background: white;
-        border: 1px solid #e9ecef;
-        border-radius: 12px;
-        padding: 1rem;
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
-      }
-      
-      .questions-table tbody tr:hover {
-        transform: none;
-        background: white;
-      }
-      
-      .questions-table tbody td {
-        display: block;
-        padding: 0.5rem 0;
-        border: none;
-        text-align: left !important;
-      }
-      
-      .questions-table tbody td::before {
-        content: attr(data-label);
-        font-weight: 600;
-        color: #6c757d;
-        font-size: 0.75rem;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        display: block;
-        margin-bottom: 0.25rem;
-      }
-      
-      .questions-table tbody td:first-child {
-        padding-top: 0;
-      }
-      
-      .questions-table tbody td:last-child {
-        padding-bottom: 0;
-      }
-      
-      .question-title {
-        margin-top: 0.25rem;
-      }
-      
-      .question-type-badge,
-      .institute-name,
-      .created-time {
-        display: inline-block;
-        margin-top: 0.5rem;
-      }
-    }
-    
-    @media (max-width: 480px) {
-      .questions-header {
-        padding: 1rem;
-      }
-      
-      .questions-header h4 {
-        font-size: 1.1rem;
-      }
-      
-      .questions-card {
-        border-radius: 12px;
-      }
-    }
-  </style>
-
-<div class="questions-card">
-  <div class="questions-header">
-    <div class="d-flex justify-content-between align-items-center">
-      <div>
-        <h4 class="mb-1">All Questions</h4>
-        <div class="subtitle"><i class="bi bi-question-circle me-2"></i>Overview of questions across all institutions</div>
+<div class="container-fluid px-3 px-md-4 ma-page">
+  <!-- HEADER -->
+  <div class="ma-header mb-4">
+    <div class="d-flex justify-content-between align-items-center ma-header-flex">
+      <div class="d-flex align-items-center gap-3">
+        <div class="ma-header-icon">
+          <i class="bi bi-question-circle-fill"></i>
+        </div>
+        <div>
+          <h4>All Questions</h4>
+          <div class="ma-subtitle">Overview of questions across all institutions</div>
+        </div>
       </div>
-      <%= link_to admin_root_path, class: "btn btn-back" do %>
-        <i class="bi bi-arrow-left me-2"></i> Back to Dashboard
+      <%= link_to admin_root_path, class: "btn-ma-back d-inline-flex align-items-center justify-content-center gap-2" do %>
+        <i class="bi bi-arrow-left"></i>
+        <span>Back to Dashboard</span>
       <% end %>
     </div>
   </div>
 
-  <!-- Institute Filter -->
-  <div class="filter-section">
-    <%= form_with url: admin_questions_path, method: :get, local: true, class: 'd-flex align-items-center gap-3 flex-grow-1' do |f| %>
-      <label for="instituteFilter"><i class="bi bi-funnel me-2"></i>Filter by Institute:</label>
-      <%= f.select :institute_id, 
-          options_for_select([['All Institutes', '']] + @institutes.map { |i| [i.name, i.id] }, params[:institute_id]), 
-          {}, 
-          class: 'form-select', 
-          id: 'instituteFilter', 
-          onchange: 'this.form.submit()' %>
-      <%= link_to admin_questions_path, class: 'btn btn-clear-filter' do %>
-        <i class="bi bi-x-circle me-1"></i>Clear
-      <% end %>
-    <% end %>
+  <!-- KPI SUMMARY CARDS -->
+  <div class="row g-3 mb-4">
+    <div class="col-12 col-sm-4">
+      <div class="ma-kpi-card">
+        <div>
+          <div class="ma-kpi-label">Questions</div>
+          <div class="ma-kpi-value text-dark"><%= questions_count %></div>
+        </div>
+        <div class="ma-kpi-icon ma-kpi-icon-primary">
+          <i class="bi bi-chat-square-text-fill"></i>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-sm-4">
+      <div class="ma-kpi-card">
+        <div>
+          <div class="ma-kpi-label">Institutes</div>
+          <div class="ma-kpi-value text-info"><%= institutes_count %></div>
+        </div>
+        <div class="ma-kpi-icon ma-kpi-icon-info">
+          <i class="bi bi-buildings"></i>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-sm-4">
+      <div class="ma-kpi-card">
+        <div>
+          <div class="ma-kpi-label">Question Types</div>
+          <div class="ma-kpi-value text-success"><%= types_count %></div>
+        </div>
+        <div class="ma-kpi-icon ma-kpi-icon-success">
+          <i class="bi bi-tags-fill"></i>
+        </div>
+      </div>
+    </div>
   </div>
 
-  <div class="card-body p-0">
+  <!-- SEARCH & INSTITUTE FILTER TOOLBAR -->
+  <div class="ma-toolbar mb-4">
+    <div class="row g-3 align-items-center">
+      <div class="col-12 col-md-5">
+        <div class="input-group ma-search-group">
+          <span class="input-group-text text-muted border-end-0"><i class="bi bi-search"></i></span>
+          <input type="text" id="qSearchInput" class="form-control border-start-0 ps-0"
+                 placeholder="Search question by title or type..." oninput="filterQuestionsTable()">
+        </div>
+      </div>
+      <div class="col-12 col-md-7">
+        <%= form_with url: admin_questions_path, method: :get, local: true, class: "d-flex flex-wrap align-items-center justify-content-md-end gap-2" do |f| %>
+          <div class="input-group ma-search-group" style="max-width: 320px;">
+            <span class="input-group-text text-muted border-end-0"><i class="bi bi-funnel"></i></span>
+            <%= f.select :institute_id,
+                options_for_select([['All Institutes', '']] + @institutes.map { |i| [i.name, i.id] }, params[:institute_id]),
+                {},
+                class: "form-select border-start-0 ps-0",
+                id: "instituteFilter",
+                onchange: "this.form.submit()" %>
+          </div>
+          <% if params[:institute_id].present? %>
+            <%= link_to admin_questions_path, class: "btn btn-outline-secondary btn-sm rounded-3 px-3 py-2 fw-semibold" do %>
+              <i class="bi bi-x-circle me-1"></i>Clear
+            <% end %>
+          <% end %>
+        <% end %>
+      </div>
+    </div>
+  </div>
+
+  <!-- TABLE CARD -->
+  <div class="ma-table-card">
+    <div class="ma-table-header d-flex align-items-center justify-content-between">
+      <div class="d-flex align-items-center gap-2">
+        <i class="bi bi-list-ul text-primary fs-5"></i>
+        <h6 class="fw-bold mb-0 text-dark">Questions Bank</h6>
+      </div>
+      <span class="badge bg-light text-secondary border px-2 py-1" id="qVisibleCount">
+        Showing <%= questions_count %> of <%= questions_count %>
+      </span>
+    </div>
+
     <div class="table-responsive">
-      <table class="table questions-table">
+      <table class="table ma-table" id="qTable">
         <thead>
           <tr>
             <th>Title</th>
             <th>Type</th>
             <th>Institute</th>
-            <th>Created</th>
+            <th class="text-end">Created</th>
           </tr>
         </thead>
         <tbody>
           <% @questions.each do |q| %>
-            <tr>
+            <tr class="q-row" data-search="<%= "#{q.title} #{q.question_type} #{q.institute&.name}".downcase %>">
               <td data-label="Title">
-                <div class="question-title">
-                  <i class="bi bi-chat-square-text me-2 text-muted"></i><%= truncate(q.title, length: 80) %>
+                <div class="d-flex align-items-center gap-2">
+                  <span class="ma-kpi-icon ma-kpi-icon-primary" style="width: 32px; height: 32px; font-size: 0.9rem; border-radius: 8px;">
+                    <i class="bi bi-chat-square-text"></i>
+                  </span>
+                  <span class="ma-entity-title"><%= truncate(q.title, length: 80) %></span>
                 </div>
               </td>
               <td data-label="Type">
-                <span class="question-type-badge"><%= q.question_type&.to_s&.titleize %></span>
+                <span class="ma-pill ma-pill-primary">
+                  <%= q.question_type&.to_s&.titleize || '—' %>
+                </span>
               </td>
               <td data-label="Institute">
-                <div class="institute-name">
-                  <i class="bi bi-building me-2"></i><%= q.institute&.name %>
-                </div>
+                <span class="text-secondary fw-medium">
+                  <i class="bi bi-building me-1 text-muted"></i><%= q.institute&.name || '—' %>
+                </span>
               </td>
-              <td data-label="Created">
-                <div class="created-time">
-                  <i class="bi bi-clock me-2"></i><%= time_ago_in_words(q.created_at) %> ago
-                </div>
+              <td data-label="Created" class="text-end">
+                <span class="text-muted small">
+                  <i class="bi bi-clock me-1"></i><%= time_ago_in_words(q.created_at) %> ago
+                </span>
               </td>
             </tr>
           <% end %>
+          <tr id="qEmptyRow" style="<%= @questions.empty? ? '' : 'display: none;' %>">
+            <td colspan="4" class="text-center py-5 text-muted">
+              <i class="bi bi-question-circle fs-2 d-block mb-2"></i>
+              No questions found.
+            </td>
+          </tr>
         </tbody>
       </table>
     </div>
   </div>
 </div>
+
+<script>
+  window.filterQuestionsTable = function() {
+    const query = (document.getElementById('qSearchInput')?.value || '').trim().toLowerCase();
+    const rows = document.querySelectorAll('#qTable tbody tr.q-row');
+    let visible = 0;
+
+    rows.forEach(row => {
+      const text = row.dataset.search || '';
+      const show = !query || text.includes(query);
+      row.style.display = show ? '' : 'none';
+      if (show) visible++;
+    });
+
+    const countEl = document.getElementById('qVisibleCount');
+    if (countEl) countEl.textContent = `Showing ${visible} of ${rows.length}`;
+
+    const emptyRow = document.getElementById('qEmptyRow');
+    if (emptyRow) emptyRow.style.display = visible === 0 ? '' : 'none';
+  };
+</script>

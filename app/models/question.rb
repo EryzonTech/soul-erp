@@ -2,6 +2,11 @@ class Question < ApplicationRecord
   belongs_to :institute, optional: true
   belongs_to :participant, optional: true
   belongs_to :question_category, optional: true
+  has_many_attached :instruction_images
+  has_many_attached :instruction_audios
+
+  attr_accessor :instructions_json, :instruction_editor, :instruction_audio_editor
+  before_validation :prepare_instructions, if: -> { instructions_json.present? }
 
   has_many :question_bundle_items, dependent: :destroy
   has_many :question_bundles, through: :question_bundle_items
@@ -40,6 +45,16 @@ class Question < ApplicationRecord
       end
     else
       "All Days"
+    end
+  end
+
+  # Share the underlying files while giving each copy independent attachments.
+  def initialize_dup(source)
+    super
+    self.instructions_json = self.instruction_editor = self.instruction_audio_editor = nil
+    if instructions_delta.present?
+      self.instruction_images = source.instruction_images.blobs.to_a
+      self.instruction_audios = source.instruction_audios.blobs.to_a
     end
   end
 
@@ -106,6 +121,23 @@ class Question < ApplicationRecord
   end
 
   private
+
+  def prepare_instructions
+    document = QuestionInstructions.parse(instructions_json)
+    # Preserve well-formed drafts on validation errors, including an expired upload.
+    self.instructions_delta = document.empty? ? nil : document.delta
+    self.description = document.plain_text
+    if instruction_editor && (document.image_ids.any? || instructions_delta_was.present?)
+      images = instruction_editor.resolve(document.image_ids, self)
+      self.instruction_images = images if images.map(&:id).sort != instruction_images.blobs.map(&:id).sort
+    end
+    if instruction_audio_editor && (document.audio_ids.any? || instructions_delta_was.present?)
+      audios = instruction_audio_editor.resolve(document.audio_ids, self)
+      self.instruction_audios = audios if audios.map(&:id).sort != instruction_audios.blobs.map(&:id).sort
+    end
+  rescue QuestionInstructions::Invalid => error
+    errors.add(:description, error.message)
+  end
 
   def set_default_position
     scope = if question_category_id.present?

@@ -29,3 +29,27 @@
 
 en:
   hello: "Hello world"
+  activerecord:
+    attributes:
+      rewards/campaign_version:
+        name: "Campaign name"
+        starts_on: "First day to earn"
+        ends_on: "Last day to earn"
+        reveal_by: "Reveal deadline"
+        daily_cap: "Daily card limit"
+        institute_ids: "Institutes"
+        assignment_ids: "Linked assignments"
+        section_ids: "Sections"
+        model_version: "Reward model"
+        calendar: "Daily schedule"
+        budget_rupees: "Total budget"
+        daily_budgets: "Daily budgets"
+        budget_allocations: "Budget split"
+        triggers: "Earning triggers"
+      rewards/model_version:
+        budget_rupees: "Model budget"
+        winning_share: "Cash pool (%)"
+        coin_share: "Coin winners (%)"
+        better_luck_share: "Better Luck (%)"
+        coin_amount: "Coins per winner"
+        outcomes: "Cash tiers"

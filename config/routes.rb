@@ -1,4 +1,17 @@
 Rails.application.routes.draw do
+  [:admin, :institute_admin].each do |portal|
+    namespace portal do
+      resources :instruction_images, only: [:create, :show] do
+        post :preview, on: :collection
+      end
+      resources :instruction_audios, only: [:create, :show]
+    end
+  end
+  namespace :participant_portal do
+    get "questions/:question_id/instruction_images/:id", to: "instruction_images#show", as: :instruction_image
+    get "questions/:question_id/instruction_audios/:id", to: "instruction_audios#show", as: :instruction_audio
+  end
+
   namespace :institute_admin do
     resources :certificate_configurations
   end
@@ -20,8 +33,8 @@ Rails.application.routes.draw do
   # Custom session routes
   devise_scope :user do
     get "login" => "devise/sessions#new", as: :new_user_session
-    post "login" => "devise/sessions#create", as: :user_session
-    delete "logout" => "devise/sessions#destroy", as: :destroy_user_session
+    post "login" => "sessions#create", as: :user_session
+    delete "logout" => "sessions#destroy", as: :destroy_user_session
   end
 
   # Define your application routes per the DSL in https://guides.rubyonrails.org/routing.html
@@ -47,6 +60,7 @@ Rails.application.routes.draw do
   get "assignments", to: "admin#assignments", as: "assignments"
   get "trainers", to: "admin#trainers", as: "trainers"
       # Per-institute drilldown pages (master admin)
+      post "institutes/:institute_id/participants/:participant_id/login_as", to: "institutes#login_as_participant", as: :login_as_participant
       get "institutes/:id/participants", to: "admin#institute_participants", as: "institute_participants"
       get "institutes/:id/programs", to: "admin#institute_programs", as: "institute_programs"
       get "participants_by_institute", to: "admin#participants_by_institute", as: "participants_by_institute"
@@ -104,6 +118,24 @@ Rails.application.routes.draw do
       end
 
       resources :question_imports, only: [ :index, :show ]
+
+      namespace :rewards do
+        root "campaigns#index"
+        resources :campaigns do
+          post :duplicate, on: :member
+          post :preview, on: :collection
+          match :options, via: [ :get, :post ], on: :collection
+        end
+        resources :models, except: [ :show ] do
+          post :duplicate, on: :member
+          post :install_templates, on: :collection
+          match :preview, via: [ :post, :patch ], on: :collection
+        end
+        resource :reports, only: :show
+        resources :payouts, only: [ :index, :create, :update ] do
+          patch :threshold, on: :collection
+        end
+      end
     end
   end
 
@@ -113,6 +145,7 @@ Rails.application.routes.draw do
   authenticate :user, lambda { |u| u.institute_admin? || u.master_admin? } do
     namespace :institute_admin do
       root "dashboard#index"
+      get "rewards", to: "reward_reports#show", as: :rewards
       get "dashboard/chart_data", to: "dashboard#chart_data"
       get "dashboard/streak_leaderboards", to: "dashboard#streak_leaderboards"
 
@@ -136,6 +169,7 @@ Rails.application.routes.draw do
       resources :trainers
       resources :participants do
         member do
+          post :login_as
           get :assignments
           patch :toggle_status
         end
@@ -272,6 +306,7 @@ Rails.application.routes.draw do
   authenticate :user do
     namespace :participant_portal do
       root "dashboard#index"
+      delete "impersonation", to: "impersonations#destroy", as: :impersonation
 
       resources :analytics, only: [ :index ]
       resources :certificates, only: [ :index, :show ]
@@ -284,12 +319,16 @@ Rails.application.routes.draw do
       resources :assignments do
         member do
           get :take_assignment
+          post :start
           post :submit
         end
       end
       resources :responses, only: [ :index, :show ]
       resource :profile, only: [ :show ]
       get "my_student/:student_id", to: "profiles#student_info", as: :student_info
+      get "rewards", to: "rewards#show", as: :rewards
+      get "rewards/available", to: "rewards#available", as: :available_rewards
+      post "rewards/cards/:id/reveal", to: "rewards#reveal", as: :reveal_reward_card
 
       # Guardian student-view switcher
       post "student_view/:student_id", to: "student_views#switch", as: :switch_to_student_view

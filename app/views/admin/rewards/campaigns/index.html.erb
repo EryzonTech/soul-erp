@@ -1,0 +1,105 @@
+<%= render layout: "rewards/page", locals: { title: "Scratch & Win campaigns", description: "Manage earning windows, activities, and reward budgets.",
+  admin_navigation: true, action_path: new_admin_rewards_campaign_path, action_label: "New campaign" } do %>
+  <% if @campaigns.empty? %>
+    <section class="reward-panel">
+      <%= render "rewards/empty_state", icon: "bi-calendar-event", title: "No campaigns yet",
+        description: "Create a campaign to choose who can earn cards, when they can earn them, and what they can win." %>
+    </section>
+  <% else %>
+    <section class="reward-panel reward-admin-library" aria-label="Campaigns">
+      <div class="reward-table-scroll">
+        <table class="reward-admin-list">
+          <thead>
+            <tr>
+              <th scope="col">Campaign</th>
+              <th scope="col">Schedule</th>
+              <th scope="col" class="text-end">Budget</th>
+              <th scope="col">Status</th>
+              <th scope="col" class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% @campaigns.each do |campaign| %>
+              <% version = @versions.fetch(campaign.id) %>
+              <% edit_path = edit_admin_rewards_campaign_path(campaign) %>
+              <tr>
+                <th scope="row">
+                  <div class="reward-admin-list-item">
+                    <span class="reward-admin-icon" aria-hidden="true"><i class="bi bi-calendar-event"></i></span>
+                    <div class="reward-admin-identity">
+                      <% if version.retired? %>
+                        <%= link_to campaign.name, admin_rewards_campaign_path(campaign), class: "reward-admin-name reward-campaign-link" %>
+                      <% else %>
+                        <%= link_to campaign.name, edit_path, class: "reward-admin-name reward-campaign-link" %>
+                      <% end %>
+                      <% if version.triggers.any? %>
+                        <div class="reward-admin-meta">
+                          <% version.triggers.keys.each do |key| %>
+                            <span class="reward-activity-chip"><%= Rewards::CampaignVersion::TRIGGERS.fetch(key, key.humanize) %></span>
+                          <% end %>
+                        </div>
+                      <% end %>
+                    </div>
+                  </div>
+                </th>
+                <td class="reward-col-schedule reward-col-tabular">
+                  <% if version.starts_on && version.ends_on %>
+                    <div><%= l(version.starts_on, format: "%d %b %Y") %> – <%= l(version.ends_on, format: "%d %b %Y") %></div>
+                    <% if version.daily_schedule? %>
+                      <span class="reward-activity-chip mt-1">Daily schedule</span>
+                    <% end %>
+                  <% else %>
+                    <span class="text-muted">Dates pending</span>
+                  <% end %>
+                </td>
+                <td class="text-end reward-col-budget">
+                  <% if version.budgeted? && version.budget_rupees %>
+                    <%= reward_rupees(version.budget_rupees) %>
+                  <% else %>
+                    <span class="reward-col-budget-empty">—</span>
+                  <% end %>
+                </td>
+                <td>
+                  <%= campaign_issuance_badge(campaign, version) %>
+                </td>
+                <td class="reward-col-actions">
+                  <div class="reward-admin-row-actions">
+                    <%= button_to duplicate_admin_rewards_campaign_path(campaign), class: "btn reward-admin-icon-button",
+                      aria: { label: "Duplicate #{campaign.name}" }, title: "Duplicate #{campaign.name}" do %>
+                      <i class="bi bi-copy" aria-hidden="true"></i>
+                    <% end %>
+                    <% if @deletable_campaign_ids.include?(campaign.id) %>
+                      <%= button_to admin_rewards_campaign_path(campaign), method: :delete,
+                        class: "btn reward-admin-icon-button text-danger",
+                        aria: { label: "Delete #{campaign.name}" }, title: "Delete #{campaign.name}",
+                        data: { turbo_confirm: "Delete campaign \"#{campaign.name}\"? This cannot be undone." } do %>
+                        <i class="bi bi-trash" aria-hidden="true"></i>
+                      <% end %>
+                    <% else %>
+                      <button type="button" class="btn reward-admin-icon-button text-muted" disabled
+                        aria-label="Cannot delete <%= campaign.name %> (in use)"
+                        title="Has a reserved budget plan or issued cards — pause it instead">
+                        <i class="bi bi-trash" aria-hidden="true"></i>
+                      </button>
+                    <% end %>
+                    <% if version.retired? %>
+                      <%= link_to admin_rewards_campaign_path(campaign), class: "btn reward-admin-button reward-admin-edit",
+                        aria: { label: "View #{campaign.name}" } do %>
+                        View<i class="bi bi-arrow-right" aria-hidden="true"></i>
+                      <% end %>
+                    <% else %>
+                      <%= link_to edit_path, class: "btn reward-admin-button reward-admin-edit", aria: { label: "Edit #{campaign.name}" } do %>
+                        Edit<i class="bi bi-arrow-right" aria-hidden="true"></i>
+                      <% end %>
+                    <% end %>
+                  </div>
+                </td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+      <% if @campaigns.total_pages > 1 %><div class="reward-panel-body"><%= paginate @campaigns %></div><% end %>
+    </section>
+  <% end %>
+<% end %>

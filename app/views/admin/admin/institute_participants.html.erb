@@ -1,290 +1,249 @@
-<% content_for :styles do %>
-  <style>
-    .institute-participants-header {
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-      border-radius: 16px 16px 0 0;
-      padding: 2rem;
-      color: white;
-      box-shadow: 0 4px 6px rgba(102, 126, 234, 0.1);
-    }
-    .institute-participants-header h4 {
-      font-weight: 600;
-      margin: 0;
-      font-size: 1.75rem;
-    }
-    .institute-participants-header .subtitle {
-      opacity: 0.9;
-      font-size: 0.95rem;
-      margin-top: 0.5rem;
-    }
-    .btn-back {
-      background: rgba(255, 255, 255, 0.2);
-      border: 1px solid rgba(255, 255, 255, 0.3);
-      color: white;
-      backdrop-filter: blur(10px);
-      font-weight: 500;
-      padding: 0.625rem 1.5rem;
-      border-radius: 10px;
-      transition: all 0.3s ease;
-    }
-    .btn-back:hover {
-      background: rgba(255, 255, 255, 0.3);
-      border-color: rgba(255, 255, 255, 0.5);
-      transform: translateY(-2px);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-      color: white;
-    }
-    .institute-participants-card {
-      border: none;
-      border-radius: 16px;
-      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
-      overflow: hidden;
-    }
-    .institute-participants-table {
-      margin: 0;
-    }
-    .institute-participants-table thead th {
-      background: #f8f9fa;
-      border: none;
-      color: #495057;
-      font-weight: 600;
-      text-transform: uppercase;
-      font-size: 0.75rem;
-      letter-spacing: 0.5px;
-      padding: 1rem 1.25rem;
-    }
-    .institute-participants-table tbody td {
-      padding: 1.25rem;
-      vertical-align: middle;
-      border-bottom: 1px solid #f0f0f0;
-    }
-    .institute-participants-table tbody tr {
-      transition: all 0.2s ease;
-    }
-    .institute-participants-table tbody tr:hover {
-      background: linear-gradient(90deg, rgba(102, 126, 234, 0.03) 0%, rgba(118, 75, 162, 0.03) 100%);
-      transform: scale(1.005);
-    }
-    .participant-name {
-      font-weight: 600;
-      color: #2c3e50;
-      font-size: 0.95rem;
-    }
-    .participant-type {
-      color: #667eea;
-      font-size: 0.9rem;
-      font-weight: 500;
-    }
-    .participant-section {
-      color: #6c757d;
-      font-size: 0.9rem;
-    }
-    .status-badge {
-      padding: 0.5rem 1rem;
-      border-radius: 20px;
-      font-weight: 500;
-      font-size: 0.8rem;
-      letter-spacing: 0.3px;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.35rem;
-    }
-    .status-approved {
-      background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
-      color: white;
-    }
-    .status-not-approved {
-      background: linear-gradient(135deg, #eb3349 0%, #f45c43 100%);
-      color: white;
-    }
-    .no-participants {
-      text-align: center;
-      padding: 3rem;
-      color: #95a5a6;
-    }
-    .no-participants i {
-      font-size: 3rem;
-      margin-bottom: 1rem;
-      color: #dee2e6;
-    }
-    .no-participants p {
-      font-size: 1rem;
-      margin: 0;
-    }
+<%
+  total_count = @participants.size
+  approved_count = @participants.count { |p| p[:active] }
+  not_approved_count = total_count - approved_count
+  support_count = @participants.count { |p| p[:can_login_as] }
+  participant_types = @participants.map { |p| p[:participant_type].presence || 'student' }.uniq.sort
+%>
 
-    /* Mobile Responsive Styles */
-    @media (max-width: 768px) {
-      .institute-participants-header {
-        padding: 1.25rem;
-        border-radius: 12px 12px 0 0;
-      }
-      
-      .institute-participants-header h4 {
-        font-size: 1.25rem;
-        margin-bottom: 0.5rem;
-      }
-      
-      .institute-participants-header .subtitle {
-        font-size: 0.85rem;
-        margin-bottom: 1rem;
-      }
-      
-      .institute-participants-header > div {
-        flex-direction: column;
-        align-items: flex-start !important;
-      }
-      
-      .btn-back {
-        width: 100%;
-        justify-content: center;
-        padding: 0.75rem 1rem;
-        margin-top: 0.75rem;
-      }
-      
-      /* Card view for mobile */
-      .institute-participants-table thead {
-        display: none;
-      }
-      
-      .institute-participants-table tbody tr {
-        display: block;
-        margin-bottom: 1rem;
-        background: white;
-        border: 1px solid #e9ecef;
-        border-radius: 12px;
-        padding: 1rem;
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
-      }
-      
-      .institute-participants-table tbody tr:hover {
-        transform: none;
-        background: white;
-      }
-      
-      .institute-participants-table tbody td {
-        display: block;
-        padding: 0.5rem 0;
-        border: none;
-        text-align: left !important;
-      }
-      
-      .institute-participants-table tbody td::before {
-        content: attr(data-label);
-        font-weight: 600;
-        color: #6c757d;
-        font-size: 0.75rem;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        display: block;
-        margin-bottom: 0.25rem;
-      }
-      
-      .institute-participants-table tbody td:first-child {
-        padding-top: 0;
-      }
-      
-      .institute-participants-table tbody td:last-child {
-        padding-bottom: 0;
-      }
-      
-      .participant-name,
-      .participant-type,
-      .participant-section,
-      .status-badge {
-        margin-top: 0.25rem;
-      }
-      
-      .no-participants {
-        padding: 2rem 1rem;
-      }
-      
-      .no-participants i {
-        font-size: 2rem;
-      }
-    }
-    
-    @media (max-width: 480px) {
-      .institute-participants-header {
-        padding: 1rem;
-      }
-      
-      .institute-participants-header h4 {
-        font-size: 1.1rem;
-      }
-      
-      .institute-participants-card {
-        border-radius: 12px;
-      }
-    }
-  </style>
-<% end %>
-
-<div class="institute-participants-card">
-  <div class="institute-participants-header">
-    <div class="d-flex justify-content-between align-items-center">
-      <div>
-        <h4 class="mb-1">Participants for <%= @institute.name %></h4>
-        <div class="subtitle">
-          <i class="bi bi-people me-2"></i>Enrolled participants in this institution
+<div class="container-fluid px-3 px-md-4 ma-page">
+  <!-- HEADER -->
+  <div class="ma-header mb-4">
+    <div class="d-flex justify-content-between align-items-center ma-header-flex">
+      <div class="d-flex align-items-center gap-3">
+        <div class="ma-header-icon">
+          <i class="bi bi-people-fill"></i>
+        </div>
+        <div>
+          <h4>Participants for <%= @institute.name %></h4>
+          <div class="ma-subtitle">Enrolled participants in this institution</div>
         </div>
       </div>
-      <%= link_to '#', onclick: 'history.back(); return false;', class: "btn btn-back" do %>
-        <i class="bi bi-arrow-left me-2"></i> Back
+      <%= link_to '#', onclick: 'history.back(); return false;', class: "btn-ma-back d-inline-flex align-items-center justify-content-center gap-2" do %>
+        <i class="bi bi-arrow-left"></i>
+        <span>Back</span>
       <% end %>
     </div>
   </div>
 
-  <div class="card-body p-0">
+  <!-- KPI SUMMARY CARDS -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3">
+      <div class="ma-kpi-card">
+        <div>
+          <div class="ma-kpi-label">Total Enrolled</div>
+          <div class="ma-kpi-value text-dark"><%= total_count %></div>
+        </div>
+        <div class="ma-kpi-icon ma-kpi-icon-primary">
+          <i class="bi bi-people"></i>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-xl-3">
+      <div class="ma-kpi-card">
+        <div>
+          <div class="ma-kpi-label">Approved</div>
+          <div class="ma-kpi-value text-success"><%= approved_count %></div>
+        </div>
+        <div class="ma-kpi-icon ma-kpi-icon-success">
+          <i class="bi bi-check-circle-fill"></i>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-xl-3">
+      <div class="ma-kpi-card">
+        <div>
+          <div class="ma-kpi-label">Not Approved</div>
+          <div class="ma-kpi-value text-danger"><%= not_approved_count %></div>
+        </div>
+        <div class="ma-kpi-icon ma-kpi-icon-danger">
+          <i class="bi bi-x-circle-fill"></i>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-xl-3">
+      <div class="ma-kpi-card">
+        <div>
+          <div class="ma-kpi-label">Support Access</div>
+          <div class="ma-kpi-value text-info"><%= support_count %></div>
+        </div>
+        <div class="ma-kpi-icon ma-kpi-icon-info">
+          <i class="bi bi-box-arrow-in-right"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SEARCH & FILTER TOOLBAR -->
+  <div class="ma-toolbar mb-4">
+    <div class="row g-3 align-items-center">
+      <div class="col-12 col-md-5">
+        <div class="input-group ma-search-group">
+          <span class="input-group-text text-muted border-end-0"><i class="bi bi-search"></i></span>
+          <input type="text" id="ipSearchInput" class="form-control border-start-0 ps-0"
+                 placeholder="Search by name, type, or section..." oninput="filterIpTable()">
+        </div>
+      </div>
+      <div class="col-12 col-sm-6 col-md-3">
+        <div class="input-group ma-search-group">
+          <span class="input-group-text text-muted border-end-0"><i class="bi bi-tag"></i></span>
+          <select id="ipTypeFilter" class="form-select border-start-0 ps-0" onchange="filterIpTable()">
+            <option value="all">All Types</option>
+            <% participant_types.each do |ptype| %>
+              <option value="<%= ptype.downcase %>"><%= ptype.titleize %></option>
+            <% end %>
+          </select>
+        </div>
+      </div>
+      <div class="col-12 col-sm-6 col-md-4 text-md-end">
+        <div class="ma-filter-pills">
+          <button type="button" class="ma-filter-btn active" onclick="setIpStatus('all', this)">All</button>
+          <button type="button" class="ma-filter-btn" onclick="setIpStatus('approved', this)">
+            <i class="bi bi-check-circle text-success"></i> Approved
+          </button>
+          <button type="button" class="ma-filter-btn" onclick="setIpStatus('not_approved', this)">
+            <i class="bi bi-x-circle text-danger"></i> Pending
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TABLE CARD -->
+  <div class="ma-table-card">
+    <div class="ma-table-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <div class="d-flex align-items-center gap-2">
+        <i class="bi bi-person-lines-fill text-primary fs-5"></i>
+        <h6 class="fw-bold mb-0 text-dark">Enrolled Participants</h6>
+        <% if params[:status].present? %>
+          <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 py-1">
+            Filter: <%= params[:status].titleize %>
+          </span>
+          <%= link_to "Show All", admin_institute_participants_path(@institute), class: "small text-decoration-none fw-semibold" %>
+        <% end %>
+      </div>
+      <span class="badge bg-light text-secondary border px-2 py-1" id="ipVisibleCount">
+        Showing <%= total_count %> of <%= total_count %>
+      </span>
+    </div>
+
     <% if @participants.present? %>
       <div class="table-responsive">
-        <table class="table institute-participants-table">
+        <table class="table ma-table" id="ipTable">
           <thead>
             <tr>
               <th>Name</th>
               <th>Type</th>
               <th>Section</th>
               <th>Status</th>
+              <th class="text-end">Access</th>
             </tr>
           </thead>
           <tbody>
             <% @participants.each do |p| %>
-              <tr>
+              <%
+                ptype = (p[:participant_type].presence || 'student').downcase
+                initials = p[:name].to_s.split(/\s+/).first(2).map { |w| w[0] }.join.upcase
+                initials = p[:name].to_s[0, 2].upcase if initials.blank?
+              %>
+              <tr class="ip-row"
+                  data-search="<%= "#{p[:name]} #{ptype} #{p[:section]}".downcase %>"
+                  data-type="<%= ptype %>"
+                  data-approved="<%= p[:active] ? 'true' : 'false' %>">
                 <td data-label="Name">
-                  <div class="participant-name">
-                    <i class="bi bi-person-circle me-2 text-muted"></i><%= p[:name] %>
+                  <div class="d-flex align-items-center gap-3">
+                    <span class="ma-avatar"><%= initials %></span>
+                    <span class="ma-entity-title"><%= p[:name] %></span>
                   </div>
                 </td>
                 <td data-label="Type">
-                  <div class="participant-type">
-                    <i class="bi bi-tag me-2"></i><%= p[:participant_type]&.titleize || 'Student' %>
-                  </div>
+                  <span class="ma-pill ma-pill-primary">
+                    <i class="bi bi-tag"></i>
+                    <span><%= ptype.titleize %></span>
+                  </span>
                 </td>
                 <td data-label="Section">
-                  <div class="participant-section">
-                    <i class="bi bi-bookmarks me-2"></i><%= p[:section] || 'Not Assigned' %>
-                  </div>
+                  <span class="text-secondary fw-medium">
+                    <i class="bi bi-bookmarks me-1 text-muted"></i><%= p[:section] || 'Not Assigned' %>
+                  </span>
                 </td>
                 <td data-label="Status">
                   <% if p[:active] %>
-                    <span class="status-badge status-approved">
-                      <i class="bi bi-check-circle-fill"></i>Approved
+                    <span class="ma-pill ma-pill-success">
+                      <i class="bi bi-check-circle-fill"></i>
+                      <span>Approved</span>
                     </span>
                   <% else %>
-                    <span class="status-badge status-not-approved">
-                      <i class="bi bi-x-circle-fill"></i>Not Approved
+                    <span class="ma-pill ma-pill-danger">
+                      <i class="bi bi-x-circle-fill"></i>
+                      <span>Not Approved</span>
                     </span>
+                  <% end %>
+                </td>
+                <td data-label="Access" class="text-end">
+                  <% if p[:can_login_as] %>
+                    <%= render "shared/login_as_participant", name: p[:name], institute: @institute,
+                        path: admin_login_as_participant_path(@institute, p[:id], status: params[:status]) %>
                   <% end %>
                 </td>
               </tr>
             <% end %>
+            <tr id="ipEmptyRow" style="display: none;">
+              <td colspan="5" class="text-center py-5 text-muted">
+                <i class="bi bi-search fs-2 d-block mb-2"></i>
+                No participants match your current filter.
+              </td>
+            </tr>
           </tbody>
         </table>
       </div>
     <% else %>
-      <div class="no-participants">
-        <i class="bi bi-inbox"></i>
-        <p>No participants found for this institution.</p>
+      <div class="text-center py-5 text-muted">
+        <i class="bi bi-inbox fs-1 d-block mb-2"></i>
+        <p class="mb-0">No participants found for this institution.</p>
       </div>
     <% end %>
   </div>
 </div>
+
+<script>
+  (function() {
+    let statusFilter = 'all';
+
+    window.setIpStatus = function(status, btn) {
+      statusFilter = status;
+      btn.closest('.ma-filter-pills').querySelectorAll('.ma-filter-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      filterIpTable();
+    };
+
+    window.filterIpTable = function() {
+      const query = (document.getElementById('ipSearchInput')?.value || '').trim().toLowerCase();
+      const typeVal = document.getElementById('ipTypeFilter')?.value || 'all';
+      const rows = document.querySelectorAll('#ipTable tbody tr.ip-row');
+      let visible = 0;
+
+      rows.forEach(row => {
+        const text = row.dataset.search || '';
+        const rowType = row.dataset.type || '';
+        const isApproved = row.dataset.approved === 'true';
+
+        const matchesSearch = !query || text.includes(query);
+        const matchesType = typeVal === 'all' || rowType === typeVal;
+        let matchesStatus = true;
+        if (statusFilter === 'approved') matchesStatus = isApproved;
+        if (statusFilter === 'not_approved') matchesStatus = !isApproved;
+
+        const show = matchesSearch && matchesType && matchesStatus;
+        row.style.display = show ? '' : 'none';
+        if (show) visible++;
+      });
+
+      const countEl = document.getElementById('ipVisibleCount');
+      if (countEl) countEl.textContent = `Showing ${visible} of ${rows.length}`;
+
+      const emptyRow = document.getElementById('ipEmptyRow');
+      if (emptyRow) emptyRow.style.display = visible === 0 ? '' : 'none';
+    };
+  })();
+</script>

@@ -41,6 +41,7 @@
       });
     </script>
     
+    <%= stylesheet_link_tag "question_instructions" %>
     <%= javascript_importmap_tags %>
 
     <style>
@@ -1022,6 +1023,11 @@
                 class: "nav-link #{'active' if active_link?('dashboard')}" do %>
               <i class="bi bi-speedometer2"></i>
               <span>Dashboard</span>
+            <% end %>
+
+            <%= link_to institute_admin_rewards_path, class: "nav-link #{'active' if controller_name == 'reward_reports'}" do %>
+              <i class="bi bi-gift"></i>
+              <span>Scratch &amp; Win</span>
             <% end %>
 
             <!-- Participants Section (Collapsible) -->

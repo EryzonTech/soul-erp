@@ -1,0 +1,31 @@
+<div data-controller="reward-clock">
+  <%= label_tag "reward-login-time", "Local login time", class: "form-label", data: { reward_clock_target: "label" } %>
+  <%= time_field_tag name, time, id: "reward-login-time", class: "form-control", data: { reward_clock_target: "value" } %>
+  <div class="reward-login-clock" role="group" aria-label="Local login time in IST" hidden
+    data-reward-clock-target="clock" data-action="change->reward-clock#update">
+    <% { hour: [ 12, *(1..11) ], minute: (0..59) }.each do |part, values| %>
+      <% if part == :minute %><span class="reward-clock-colon" aria-hidden="true">:</span><% end %>
+      <div class="reward-clock-part">
+        <% [ [ "Increase", 1, "up" ], [ "Decrease", -1, "down" ] ].each do |label, step, direction| %>
+          <button type="button" class="reward-clock-step" aria-label="<%= label %> <%= part %>"
+            data-action="reward-clock#step" data-step="<%= step %>">
+            <i class="bi bi-chevron-<%= direction %>" aria-hidden="true"></i>
+          </button>
+          <% if step == 1 %>
+            <%= label_tag "reward-clock-#{part}", "Login #{part}", class: "visually-hidden" %>
+            <%= select_tag "clock-#{part}", options_for_select(values.map { |value| "%02d" % value }),
+              id: "reward-clock-#{part}", name: nil, include_blank: "––", aria: { label: "Login #{part}" },
+              data: { reward_clock_target: part } %>
+          <% end %>
+        <% end %>
+      </div>
+    <% end %>
+    <div class="reward-clock-period" role="group" aria-label="AM or PM">
+      <% %w[AM PM].each do |period| %>
+        <button type="button" data-action="reward-clock#choosePeriod" data-reward-clock-target="period"
+          aria-pressed="<%= period == "AM" %>"><%= period %></button>
+      <% end %>
+    </div>
+    <span class="reward-clock-zone"><i class="bi bi-clock" aria-hidden="true"></i> IST</span>
+  </div>
+</div>

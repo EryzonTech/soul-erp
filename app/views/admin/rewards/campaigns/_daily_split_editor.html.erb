@@ -1,0 +1,223 @@
+<% days = summary&.dig("days") %>
+<% split_days = days&.select { |row| row["institutes"].present? || row["flat_assignments"].present? || row["flat_sections"].present? } %>
+<% if split_days.present? %>
+  <section class="reward-daily-split-editor" aria-labelledby="reward-daily-split-heading">
+    <div class="reward-daily-split-editor-header">
+      <div>
+        <h3 id="reward-daily-split-heading" class="h6 fw-semibold mb-0">Split budgets per day</h3>
+        <p class="small text-muted mb-0">Direct ₹ amounts per day. Leave any box blank for Auto equal split.</p>
+      </div>
+    </div>
+
+    <div class="reward-split-day-tabs" role="tablist" aria-label="Select earning day to customize budget split">
+      <% days.each_with_index do |row, row_idx| %>
+        <% day_num = (row["earning_day"] || (row_idx + 1)).to_s %>
+        <% target_budget = row["budget_rupees"] || row.fetch("allocated_rupees") %>
+        <% has_error = row["has_error"] %>
+        <% custom_split = row["has_custom_split"] %>
+        <button type="button" role="tab"
+          class="reward-split-day-tab<%= " is-custom" if custom_split %><%= " is-error" if has_error %>"
+          data-day-split-tab="<%= day_num %>"
+          data-action="click->rewards-budget#selectSplitDay"
+          aria-selected="<%= row_idx == 0 %>"
+          tabindex="<%= row_idx == 0 ? 0 : -1 %>">
+          <span class="reward-split-day-tab-date"><%= Date.iso8601(row.fetch("date")).strftime("%a %d %b") %></span>
+          <span class="reward-split-day-tab-meta">
+            <span><%= reward_rupees(target_budget) %></span>
+            <% if has_error %>
+              <span class="reward-split-day-dot is-error" title="Budget mismatch" aria-hidden="true"></span>
+            <% elsif custom_split %>
+              <span class="reward-split-day-dot is-custom" title="Custom split" aria-hidden="true"></span>
+            <% end %>
+          </span>
+        </button>
+      <% end %>
+    </div>
+
+    <% model_day_counts = days.map { |d| d["model_version_id"] }.tally %>
+    <% days.each_with_index do |row, row_idx| %>
+      <% day_num = (row["earning_day"] || (row_idx + 1)).to_s %>
+      <% target_budget = row["budget_rupees"] || row.fetch("allocated_rupees") %>
+      <% day_prefix = "reward_campaign[budget_allocations][daily][#{day_num}]" %>
+      <% has_same_model_peers = model_day_counts[row.fetch("model_version_id")].to_i > 1 %>
+      <div class="reward-split-editor-card"
+        role="tabpanel"
+        data-day-split="<%= day_num %>"
+        data-model-version-id="<%= row.fetch("model_version_id") %>"
+        <%= "hidden" unless row_idx == 0 %>>
+        <div class="reward-split-editor-toolbar">
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <strong class="small"><%= Date.iso8601(row.fetch("date")).strftime("%a, %d %b") %></strong>
+            <span class="reward-activity-chip"><%= row.fetch("model") %></span>
+            <span class="reward-stat-pill reward-stat-pill--budget"><%= reward_rupees(target_budget) %></span>
+            <span class="reward-split-badge <%= row["has_custom_split"] ? "is-fixed" : "is-auto" %>"><%= row["has_custom_split"] ? "Custom" : "Auto" %></span>
+          </div>
+          <div class="reward-split-editor-actions">
+            <% if has_same_model_peers %>
+              <button type="button" class="btn reward-admin-button btn-sm"
+                data-action="click->rewards-budget#copyDaySplit" data-copy-scope="same-model">
+                Copy to same model
+              </button>
+            <% end %>
+            <% if days.size > 1 %>
+              <button type="button" class="btn reward-admin-button btn-sm"
+                data-action="click->rewards-budget#copyDaySplit" data-copy-scope="all">
+                Copy to all days
+              </button>
+            <% end %>
+            <button type="button" class="btn reward-admin-button btn-sm"
+              data-action="click->rewards-budget#resetDaySplit">
+              Reset day to auto
+            </button>
+          </div>
+        </div>
+
+        <% if row["error_messages"].present? %>
+          <ul class="reward-field-errors mb-2" role="alert">
+            <% row["error_messages"].each do |msg| %><li><%= msg %></li><% end %>
+          </ul>
+        <% end %>
+
+        <div class="reward-split-editor-rows">
+          <% if row["institutes"].present? %>
+            <% row["institutes"].each do |inst| %>
+              <% inst_id = inst["institute_id"] %>
+              <div class="reward-split-editor-row">
+                <span class="reward-split-editor-label"><strong><%= inst.fetch("name") %></strong></span>
+                <span class="reward-split-editor-control">
+                  <span class="input-group input-group-sm reward-split-editor-input">
+                    <span class="input-group-text">₹</span>
+                    <%= number_field_tag "#{day_prefix}[institutes][#{inst_id}]",
+                      inst["override"] ? inst["budget_rupees"] : nil,
+                      min: 1, step: 1, inputmode: "numeric", class: "form-control",
+                      placeholder: inst["budget_rupees"].to_s,
+                      aria: { label: "Day #{day_num} #{inst.fetch("name")} budget" },
+                      data: { budget_input: true, allocation_input: true, split_key: "institutes:#{inst_id}" } %>
+                  </span>
+                  <span class="reward-split-badge <%= inst["override"] ? "is-fixed" : "is-auto" %>"><%= inst["override"] ? "Fixed" : "Auto" %></span>
+                </span>
+              </div>
+              <% if inst["assignments"].present? %>
+                <% inst["assignments"].each do |asgn| %>
+                  <% asgn_id = asgn["assignment_id"] %>
+                  <div class="reward-split-editor-row is-nested">
+                    <span class="reward-split-editor-label"><%= asgn.fetch("title") %></span>
+                    <span class="reward-split-editor-control">
+                      <span class="input-group input-group-sm reward-split-editor-input">
+                        <span class="input-group-text">₹</span>
+                        <%= number_field_tag "#{day_prefix}[assignments][#{asgn_id}]",
+                          asgn["override"] ? asgn["budget_rupees"] : nil,
+                          min: 1, step: 1, inputmode: "numeric", class: "form-control",
+                          placeholder: asgn["budget_rupees"].to_s,
+                          aria: { label: "Day #{day_num} #{asgn.fetch("title")} budget" },
+                          data: { budget_input: true, allocation_input: true, split_key: "assignments:#{asgn_id}" } %>
+                      </span>
+                      <span class="reward-split-badge <%= asgn["override"] ? "is-fixed" : "is-auto" %>"><%= asgn["override"] ? "Fixed" : "Auto" %></span>
+                    </span>
+                  </div>
+                  <% if asgn["sections"].present? %>
+                    <% asgn["sections"].each do |sec| %>
+                      <% sec_key = sec["key"] %>
+                      <div class="reward-split-editor-row is-deep">
+                        <span class="reward-split-editor-label"><span class="reward-scoped-branch" aria-hidden="true">&#8627;</span><%= sec.fetch("name") %></span>
+                        <span class="reward-split-editor-control">
+                          <span class="input-group input-group-sm reward-split-editor-input">
+                            <span class="input-group-text">₹</span>
+                            <%= number_field_tag "#{day_prefix}[sections][#{sec_key}]",
+                              sec["override"] ? sec["budget_rupees"] : nil,
+                              min: 1, step: 1, inputmode: "numeric", class: "form-control",
+                              placeholder: sec["budget_rupees"].to_s,
+                              aria: { label: "Day #{day_num} #{asgn.fetch("title")} – #{sec.fetch("name")} budget" },
+                              data: { budget_input: true, allocation_input: true, split_key: "sections:#{sec_key}" } %>
+                          </span>
+                          <span class="reward-split-badge <%= sec["override"] ? "is-fixed" : "is-auto" %>"><%= sec["override"] ? "Fixed" : "Auto" %></span>
+                        </span>
+                      </div>
+                    <% end %>
+                  <% end %>
+                <% end %>
+              <% elsif inst["sections"].present? %>
+                <% inst["sections"].each do |sec| %>
+                  <% sec_key = sec["key"] %>
+                  <div class="reward-split-editor-row is-nested">
+                    <span class="reward-split-editor-label"><span class="reward-scoped-branch" aria-hidden="true">&#8627;</span><%= sec.fetch("name") %></span>
+                    <span class="reward-split-editor-control">
+                      <span class="input-group input-group-sm reward-split-editor-input">
+                        <span class="input-group-text">₹</span>
+                        <%= number_field_tag "#{day_prefix}[sections][#{sec_key}]",
+                          sec["override"] ? sec["budget_rupees"] : nil,
+                          min: 1, step: 1, inputmode: "numeric", class: "form-control",
+                          placeholder: sec["budget_rupees"].to_s,
+                          aria: { label: "Day #{day_num} #{inst.fetch("name")} – #{sec.fetch("name")} budget" },
+                          data: { budget_input: true, allocation_input: true, split_key: "sections:#{sec_key}" } %>
+                      </span>
+                      <span class="reward-split-badge <%= sec["override"] ? "is-fixed" : "is-auto" %>"><%= sec["override"] ? "Fixed" : "Auto" %></span>
+                    </span>
+                  </div>
+                <% end %>
+              <% end %>
+            <% end %>
+          <% elsif row["flat_assignments"].present? %>
+            <% row["flat_assignments"].each do |asgn| %>
+              <% asgn_id = asgn["assignment_id"] %>
+              <div class="reward-split-editor-row">
+                <span class="reward-split-editor-label"><strong><%= asgn.fetch("title") %></strong> <span class="text-muted">(<%= asgn["institute_name"] %>)</span></span>
+                <span class="reward-split-editor-control">
+                  <span class="input-group input-group-sm reward-split-editor-input">
+                    <span class="input-group-text">₹</span>
+                    <%= number_field_tag "#{day_prefix}[assignments][#{asgn_id}]",
+                      asgn["override"] ? asgn["budget_rupees"] : nil,
+                      min: 1, step: 1, inputmode: "numeric", class: "form-control",
+                      placeholder: asgn["budget_rupees"].to_s,
+                      aria: { label: "Day #{day_num} #{asgn.fetch("title")} budget" },
+                      data: { budget_input: true, allocation_input: true, split_key: "assignments:#{asgn_id}" } %>
+                  </span>
+                  <span class="reward-split-badge <%= asgn["override"] ? "is-fixed" : "is-auto" %>"><%= asgn["override"] ? "Fixed" : "Auto" %></span>
+                </span>
+              </div>
+              <% if asgn["sections"].present? %>
+                <% asgn["sections"].each do |sec| %>
+                  <% sec_key = sec["key"] %>
+                  <div class="reward-split-editor-row is-nested">
+                    <span class="reward-split-editor-label"><span class="reward-scoped-branch" aria-hidden="true">&#8627;</span><%= sec.fetch("name") %></span>
+                    <span class="reward-split-editor-control">
+                      <span class="input-group input-group-sm reward-split-editor-input">
+                        <span class="input-group-text">₹</span>
+                        <%= number_field_tag "#{day_prefix}[sections][#{sec_key}]",
+                          sec["override"] ? sec["budget_rupees"] : nil,
+                          min: 1, step: 1, inputmode: "numeric", class: "form-control",
+                          placeholder: sec["budget_rupees"].to_s,
+                          aria: { label: "Day #{day_num} #{asgn.fetch("title")} – #{sec.fetch("name")} budget" },
+                          data: { budget_input: true, allocation_input: true, split_key: "sections:#{sec_key}" } %>
+                      </span>
+                      <span class="reward-split-badge <%= sec["override"] ? "is-fixed" : "is-auto" %>"><%= sec["override"] ? "Fixed" : "Auto" %></span>
+                    </span>
+                  </div>
+                <% end %>
+              <% end %>
+            <% end %>
+          <% elsif row["flat_sections"].present? %>
+            <% row["flat_sections"].each do |sec| %>
+              <% sec_key = sec["key"] %>
+              <div class="reward-split-editor-row">
+                <span class="reward-split-editor-label"><strong><%= sec.fetch("name") %></strong> <span class="text-muted">(<%= sec["institute_name"] %>)</span></span>
+                <span class="reward-split-editor-control">
+                  <span class="input-group input-group-sm reward-split-editor-input">
+                    <span class="input-group-text">₹</span>
+                    <%= number_field_tag "#{day_prefix}[sections][#{sec_key}]",
+                      sec["override"] ? sec["budget_rupees"] : nil,
+                      min: 1, step: 1, inputmode: "numeric", class: "form-control",
+                      placeholder: sec["budget_rupees"].to_s,
+                      aria: { label: "Day #{day_num} #{sec.fetch("name")} budget" },
+                      data: { budget_input: true, allocation_input: true, split_key: "sections:#{sec_key}" } %>
+                  </span>
+                  <span class="reward-split-badge <%= sec["override"] ? "is-fixed" : "is-auto" %>"><%= sec["override"] ? "Fixed" : "Auto" %></span>
+                </span>
+              </div>
+            <% end %>
+          <% end %>
+        </div>
+      </div>
+    <% end %>
+  </section>
+<% end %>

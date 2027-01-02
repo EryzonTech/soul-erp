@@ -1,0 +1,37 @@
+<% money = currency == "money" %>
+<% heading_id = "reward-#{currency}-history" %>
+<% title = money ? "Money history" : "Coin history" %>
+<section class="scratch-history" data-currency="<%= currency %>" aria-labelledby="<%= heading_id %>">
+  <header>
+    <span><i class="bi <%= money ? "bi-wallet2" : "bi-coin" %>" aria-hidden="true"></i></span>
+    <h3 id="<%= heading_id %>"><%= title %></h3>
+  </header>
+  <% if entries.any? %>
+    <ul class="scratch-history-list">
+      <% entries.each do |entry| %>
+        <% origins = entry.payout ? entry.payout.allocations.map { |allocation| allocation.ledger_entry.card } : [entry.card] %>
+        <li>
+          <div class="scratch-history-item">
+            <div>
+              <p class="scratch-history-title"><%= entry.payout ? "UPI payout" : "Scratch card reward" %></p>
+              <time datetime="<%= entry.created_at.iso8601 %>"><%= reward_page_label(entry.created_at) %></time>
+            </div>
+            <strong data-credit="<%= entry.amount.positive? %>"><%= "+" if entry.amount.positive? %><%= reward_amount(entry.amount, currency) %></strong>
+          </div>
+          <p class="scratch-history-campaign"><%= origins.map { |card| card.campaign_version.name }.uniq.join(", ") %></p>
+          <details>
+            <summary>Transaction details</summary>
+            <dl>
+              <dt>Assignment</dt><dd><%= origins.filter_map(&:assignment_name).uniq.join(", ").presence || "—" %></dd>
+              <dt>Reference</dt><dd><%= entry.payout&.reference || "Card ##{entry.card_id}" %></dd>
+            </dl>
+          </details>
+        </li>
+      <% end %>
+    </ul>
+    <%= paginate entries, theme: "scratch", param_name: :"#{currency}_page", window: 1, outer_window: 1,
+      label: "#{title} pages", params: { action: "show", id: nil, format: nil, open_card: nil, anchor: heading_id } %>
+  <% else %>
+    <p class="scratch-history-empty">No transactions yet.</p>
+  <% end %>
+</section>

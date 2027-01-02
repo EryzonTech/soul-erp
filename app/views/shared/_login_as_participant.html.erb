@@ -1,0 +1,10 @@
+<% show_label = local_assigns[:variant].to_s == "cta" %>
+<%= button_to path, method: :post,
+    class: (show_label ? "btn btn-login-as-cta" : "btn btn-login-as-icon"),
+    title: "Login as Participant",
+    aria: { label: "Login as Participant" },
+    form: { class: "d-inline-block m-0", data: { turbo_frame: "_top",
+      turbo_confirm: "View #{name} at #{institute.name} as a participant? This visit is read-only and will be logged." } } do %>
+  <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>
+  <span class="<%= show_label ? '' : 'visually-hidden' %>">Login as Participant</span>
+<% end %>

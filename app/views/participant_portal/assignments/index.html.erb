@@ -17,8 +17,10 @@
         <%= link_to participant_portal_questions_path, class: "btn-outline-custom", title: "Manage My Questions" do %>
           <i class="bi bi-patch-question me-1"></i> My Questions
         <% end %>
-        <%= link_to new_participant_portal_assignment_path, class: "btn-create-assignment" do %>
-          <i class="bi bi-plus-lg me-1"></i> Create Custom Assignment
+        <% unless supporting_participant? %>
+          <%= link_to new_participant_portal_assignment_path, class: "btn-create-assignment" do %>
+            <i class="bi bi-plus-lg me-1"></i> Create Custom Assignment
+          <% end %>
         <% end %>
         <a href="#" onclick="history.back()" class="btn-back" title="Go back">
           <i class="bi bi-arrow-left"></i>
@@ -53,7 +55,7 @@
                   <p class="assignment-description"><%= assignment.description %></p>
                 </div>
                 <div class="d-flex align-items-center gap-2">
-                  <% if assignment.custom? && assignment.participant_id == current_participant.id %>
+                  <% if !supporting_participant? && assignment.custom? && assignment.participant_id == current_participant.id %>
                     <%= link_to edit_participant_portal_assignment_path(assignment), class: "btn action-btn btn-edit", title: "Edit Assignment" do %>
                       <i class="bi bi-pencil"></i>
                     <% end %>
@@ -75,10 +77,12 @@
                         title: "View My Response" do %>
                       <i class="bi bi-eye"></i>
                     <% end %>
+                  <% elsif supporting_participant? %>
+                    <%= link_to "View details", participant_portal_assignment_path(assignment), class: "btn btn-sm btn-outline-primary" %>
                   <% else %>
-                    <%= link_to take_assignment_participant_portal_assignment_path(assignment, date: Date.current),
+                    <%= button_to start_participant_portal_assignment_path(assignment, date: Date.current),
                         class: "btn-start",
-                        data: { turbo_frame: "_top" } do %>
+                        form: { data: { turbo_frame: "_top" } } do %>
                       <i class="bi bi-play-fill me-1"></i>Start Assignment
                     <% end %>
                   <% end %>
@@ -198,7 +202,7 @@
                       <%= link_to participant_portal_assignment_path(assignment), class: "btn action-btn btn-view", title: "View Details" do %>
                         <i class="bi bi-eye"></i>
                       <% end %>
-                      <% if assignment.custom? && assignment.participant_id == current_participant.id %>
+                      <% if !supporting_participant? && assignment.custom? && assignment.participant_id == current_participant.id %>
                         <%= link_to edit_participant_portal_assignment_path(assignment), class: "btn action-btn btn-edit", title: "Edit Assignment" do %>
                           <i class="bi bi-pencil"></i>
                         <% end %>
@@ -273,10 +277,10 @@
                   <td class="text-end">
                     <div class="d-flex align-items-center justify-content-end gap-2">
                       <% unanswered_date = assignment.latest_unanswered_date_for(current_participant) %>
-                      <% if unanswered_date.present? %>
-                        <%= link_to take_assignment_participant_portal_assignment_path(assignment, date: unanswered_date),
+                      <% if unanswered_date.present? && !supporting_participant? %>
+                        <%= button_to start_participant_portal_assignment_path(assignment, date: unanswered_date),
                             class: "btn-start-table",
-                            data: { turbo_frame: "_top" },
+                            form: { data: { turbo_frame: "_top" } },
                             title: "Take assignment for #{unanswered_date.strftime('%b %d, %Y')}" do %>
                           <i class="bi bi-play-fill me-1"></i>Take Missed
                         <% end %>

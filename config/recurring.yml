@@ -1,4 +1,11 @@
-# production:
+production:
+  clean_question_images:
+    class: CleanupQuestionImagesJob
+    schedule: every hour
+  retry_pending_reward_events:
+    class: RewardEventJob
+    schedule: every minute
+    queue: default
 #   periodic_cleanup:
 #     class: CleanSoftDeletedRecordsJob
 #     queue: background

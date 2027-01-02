@@ -31,6 +31,7 @@ class Assignment < ApplicationRecord
 
   validate :end_date_after_start_date
   validate :validate_associations
+  validate :validate_direct_assignee_institute
 
   accepts_nested_attributes_for :assignment_sections, allow_destroy: true
   accepts_nested_attributes_for :assignment_participants, allow_destroy: true
@@ -297,6 +298,15 @@ class Assignment < ApplicationRecord
   end
 
   private
+
+  def validate_direct_assignee_institute
+    if (will_save_change_to_institute_id? || will_save_change_to_participant_id?) && participant && participant.institute_id != institute_id
+      errors.add(:participant, "must belong to the assignment's institute")
+    end
+    if (will_save_change_to_institute_id? || will_save_change_to_section_id?) && section && section.institute_id != institute_id
+      errors.add(:section, "must belong to the assignment's institute")
+    end
+  end
 
   def validate_associations
     if persisted? && !skip_association_validation
